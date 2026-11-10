@@ -10,6 +10,8 @@ public interface NoticeImageAssetRepository extends JpaRepository<NoticeImageAss
 
     List<NoticeImageAsset> findAllByNoticeId(Long noticeId);
 
+    List<NoticeImageAsset> findAllByNoticeIdIn(Collection<Long> noticeIds);
+
     List<NoticeImageAsset> findAllByNoticeIdAndStatus(Long noticeId, NoticeImageAssetStatus status);
 
     List<NoticeImageAsset> findAllByIdIn(Collection<Long> ids);
