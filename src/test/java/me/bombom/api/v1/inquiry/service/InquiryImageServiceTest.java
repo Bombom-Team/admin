@@ -36,14 +36,15 @@ class InquiryImageServiceTest {
         // given
         ReflectionTestUtils.setField(inquiryImageService, "inquiryBucketName", "bombom-inquiry");
         MultipartFile image = new MockMultipartFile("images", "test.png", "image/png", new byte[] {1, 2, 3});
-        given(s3FileService.uploadToBucketWithMetadata(any(MultipartFile.class), anyString(), anyString()))
+        given(s3FileService.uploadToBucketWithS3Url(any(MultipartFile.class), anyString(), anyString()))
                 .willReturn(new StoredFile("inquiry/202609/test.png", "https://bombom-inquiry.s3.ap-northeast-2.amazonaws.com/inquiry/202609/test.png"));
 
         // when
         InquiryImageUploadResponse response = inquiryImageService.uploadImages(List.of(image));
 
         // then
-        assertThat(response.imageUrls()).hasSize(1);
+        assertThat(response.imageUrls())
+                .containsExactly("https://bombom-inquiry.s3.ap-northeast-2.amazonaws.com/inquiry/202609/test.png");
     }
 
     @Test

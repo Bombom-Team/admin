@@ -44,7 +44,7 @@ public class InquiryImageService {
 
     private String uploadImage(MultipartFile image) {
         try {
-            StoredFile storedFile = s3FileService.uploadToBucketWithMetadata(image, inquiryBucketName, IMAGE_PREFIX);
+            StoredFile storedFile = s3FileService.uploadToBucketWithS3Url(image, inquiryBucketName, IMAGE_PREFIX);
             return storedFile.fileUrl();
         } catch (RuntimeException e) {
             log.warn("[Inquiry] 이미지 업로드 실패: filename={}", image.getOriginalFilename(), e);
