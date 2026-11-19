@@ -4,7 +4,7 @@ import jakarta.validation.constraints.Size;
 import me.bombom.api.v1.newsletterrequest.domain.DraftContent;
 
 /**
- * 초안 수정 요청. 보낸 필드만 바꾼다.
+ * 초안 저장 요청. 화면은 초안 전체를 보내고, null인 필드는 비운다.
  */
 public record UpdateNewsletterRequestDraftRequest(
 

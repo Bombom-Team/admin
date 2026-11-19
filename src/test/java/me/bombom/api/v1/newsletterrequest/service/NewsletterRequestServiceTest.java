@@ -118,13 +118,23 @@ class NewsletterRequestServiceTest {
     }
 
     @Test
-    void 초안_수정은_보낸_필드만_바꾼다() {
+    void 초안을_저장하면_보낸_값으로_덮어쓰고_비운_값은_지운다() {
         // given
         Category category = categoryRepository.save(Category.builder().name("IT/테크").build());
         NewsletterRequest newsletterRequest = saveRequest("weeklydev.stibee.com", NewsletterRequestStatus.REVIEWING);
         saveCompletedDraft(newsletterRequest.getId(), category.getId(), null);
         UpdateNewsletterRequestDraftRequest request = new UpdateNewsletterRequestDraftRequest(
-                null, null, null, "news@weeklydev.com", null, null, null, null, null, null, null
+                "주간 개발 노트 플러스",
+                "매주 월요일 개발 글 5편을 보내드려요.",
+                "https://cdn.bombom.news/newsletters/weeklydev.png",
+                "news@weeklydev.com",
+                category.getId(),
+                "https://weeklydev.stibee.com",
+                "https://weeklydev.stibee.com/subscribe",
+                "매주 월요일",
+                "주간 개발 노트 편집팀",
+                null,
+                null
         );
 
         // when
@@ -134,8 +144,10 @@ class NewsletterRequestServiceTest {
         NewsletterRequestDraft draft = newsletterRequestDraftRepository.findByNewsletterRequestId(newsletterRequest.getId())
                 .orElseThrow();
         assertSoftly(softly -> {
+            softly.assertThat(draft.getName()).isEqualTo("주간 개발 노트 플러스");
             softly.assertThat(draft.getEmail()).isEqualTo("news@weeklydev.com");
-            softly.assertThat(draft.getName()).isEqualTo("주간 개발 노트");
+            softly.assertThat(draft.getSubscribeMethod()).isNull();
+            softly.assertThat(draft.getPreviousNewsletterUrl()).isNull();
             softly.assertThat(draft.findMissingRequiredFields()).isEmpty();
         });
     }
@@ -241,7 +253,7 @@ class NewsletterRequestServiceTest {
         NewsletterRequestDraft draft = NewsletterRequestDraft.builder()
                 .newsletterRequestId(newsletterRequestId)
                 .build();
-        draft.applyCollected(DraftContent.builder()
+        DraftContent content = DraftContent.builder()
                 .name("주간 개발 노트")
                 .description("매주 월요일 개발 글 5편을 보내드려요.")
                 .imageUrl("https://cdn.bombom.news/newsletters/weeklydev.png")
@@ -250,8 +262,11 @@ class NewsletterRequestServiceTest {
                 .subscribeUrl("https://weeklydev.stibee.com/subscribe")
                 .issueCycle("매주 월요일")
                 .sender("주간 개발 노트 편집팀")
-                .build());
-        draft.update(DraftContent.builder().build(), email);
+                .subscribeMethod("이메일 입력 후 구독하기")
+                .previousNewsletterUrl("https://weeklydev.stibee.com/archive")
+                .build();
+        draft.applyCollected(content);
+        draft.update(content, email);
         newsletterRequestDraftRepository.save(draft);
     }
 }

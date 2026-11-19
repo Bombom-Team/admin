@@ -125,40 +125,21 @@ public class NewsletterRequestDraft extends BaseEntity {
         return collectStatus == DraftCollectStatus.SUCCESS || collectStatus == DraftCollectStatus.FAILED;
     }
 
+    /**
+     * 운영자가 저장한 초안 전체로 덮어쓴다. null인 필드는 비운다. 잘못 수집된 값을 지울 수 있어야 하기 때문이다.
+     */
     public void update(@NonNull DraftContent content, String email) {
-        if (content.name() != null) {
-            this.name = content.name();
-        }
-        if (content.description() != null) {
-            this.description = content.description();
-        }
-        if (content.imageUrl() != null) {
-            this.imageUrl = content.imageUrl();
-        }
-        if (content.categoryId() != null) {
-            this.categoryId = content.categoryId();
-        }
-        if (content.mainPageUrl() != null) {
-            this.mainPageUrl = content.mainPageUrl();
-        }
-        if (content.subscribeUrl() != null) {
-            this.subscribeUrl = content.subscribeUrl();
-        }
-        if (content.issueCycle() != null) {
-            this.issueCycle = content.issueCycle();
-        }
-        if (content.sender() != null) {
-            this.sender = content.sender();
-        }
-        if (content.subscribeMethod() != null) {
-            this.subscribeMethod = content.subscribeMethod();
-        }
-        if (content.previousNewsletterUrl() != null) {
-            this.previousNewsletterUrl = content.previousNewsletterUrl();
-        }
-        if (email != null) {
-            this.email = email;
-        }
+        this.name = content.name();
+        this.description = content.description();
+        this.imageUrl = content.imageUrl();
+        this.categoryId = content.categoryId();
+        this.mainPageUrl = content.mainPageUrl();
+        this.subscribeUrl = content.subscribeUrl();
+        this.issueCycle = content.issueCycle();
+        this.sender = content.sender();
+        this.subscribeMethod = content.subscribeMethod();
+        this.previousNewsletterUrl = content.previousNewsletterUrl();
+        this.email = email;
     }
 
     public void resetToPending() {
