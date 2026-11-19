@@ -15,10 +15,13 @@ public class NewsletterRequestCollectProperties {
     @Value("${newsletter-request.collector.enabled:false}")
     private boolean enabled;
 
-    @Value("${newsletter-request.collector.anthropic-api-key:}")
-    private String anthropicApiKey;
+    @Value("${newsletter-request.collector.llm-api-key:}")
+    private String llmApiKey;
 
-    @Value("${newsletter-request.collector.model:claude-opus-5-5}")
+    @Value("${newsletter-request.collector.provider:gemini}")
+    private String provider;
+
+    @Value("${newsletter-request.collector.model:}")
     private String model;
 
     @Value("${newsletter-request.collector.batch-size:5}")
@@ -35,4 +38,11 @@ public class NewsletterRequestCollectProperties {
 
     @Value("${newsletter-request.collector.thumbnail-prefix:newsletters}")
     private String thumbnailPrefix;
+
+    public String getModelOrDefault(String defaultModel) {
+        if (model == null || model.isBlank()) {
+            return defaultModel;
+        }
+        return model;
+    }
 }
