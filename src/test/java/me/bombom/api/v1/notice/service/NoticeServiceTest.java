@@ -608,6 +608,122 @@ class NoticeServiceTest {
         });
     }
 
+    @Test
+    @DisplayName("제목이 없는 비공개 공지를 공개로 전환하면 예외가 발생한다.")
+    void 제목이_없는_공지를_공개로_전환하면_예외가_발생한다() {
+        // given
+        Long draftId = noticeService.createNotice().noticeId();
+        UpdateNoticeRequest request = new UpdateNoticeRequest(null, "내용", NoticeCategory.NOTICE,
+                NoticeVisibility.PUBLIC, null, null);
+
+        // when & then
+        assertThatThrownBy(() -> noticeService.updateNotice(draftId, request))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.BLANK_NOT_ALLOWED);
+    }
+
+    @Test
+    @DisplayName("공개 공지의 제목을 공백으로 수정하면 예외가 발생한다.")
+    void 공개_공지의_제목을_공백으로_수정하면_예외가_발생한다() {
+        // given
+        Notice notice = noticeRepository.save(createPublicNotice());
+        UpdateNoticeRequest request = new UpdateNoticeRequest("   ", null, null, null, null, null);
+
+        // when & then
+        assertThatThrownBy(() -> noticeService.updateNotice(notice.getId(), request))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.BLANK_NOT_ALLOWED);
+    }
+
+    @Test
+    @DisplayName("비공개 공지는 제목이 비어 있어도 수정된다.")
+    void 비공개_공지는_제목이_비어_있어도_수정된다() {
+        // given
+        Long draftId = noticeService.createNotice().noticeId();
+        UpdateNoticeRequest request = new UpdateNoticeRequest("   ", "내용", null, null, null, null);
+
+        // when
+        noticeService.updateNotice(draftId, request);
+
+        // then
+        assertThat(noticeRepository.findById(draftId).orElseThrow().getContent()).isEqualTo("내용");
+    }
+
+    @Test
+    @DisplayName("마지막 수정일로부터 30일이 지난 비공개 공지는 삭제된다.")
+    void 만료된_비공개_공지는_삭제된다() {
+        // given
+        Long expiredDraftId = noticeService.createNotice().noticeId();
+        changeUpdatedAt(expiredDraftId, LocalDateTime.now().minusDays(30).minusMinutes(1));
+
+        // when
+        noticeService.deleteExpiredPrivateNotices();
+
+        // then
+        assertThat(noticeRepository.findById(expiredDraftId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("30일이 지나지 않은 비공개 공지와 공개 공지는 삭제되지 않는다.")
+    void 만료되지_않은_비공개_공지와_공개_공지는_삭제되지_않는다() {
+        // given
+        Long recentDraftId = noticeService.createNotice().noticeId();
+        changeUpdatedAt(recentDraftId, LocalDateTime.now().minusDays(29));
+        Notice oldPublicNotice = noticeRepository.save(createPublicNotice());
+        changeUpdatedAt(oldPublicNotice.getId(), LocalDateTime.now().minusDays(60));
+
+        // when
+        noticeService.deleteExpiredPrivateNotices();
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(noticeRepository.findById(recentDraftId)).isPresent();
+            softly.assertThat(noticeRepository.findById(oldPublicNotice.getId())).isPresent();
+        });
+    }
+
+    @Test
+    @DisplayName("만료된 비공개 공지를 삭제하면 연결된 이미지 자산이 DELETE_PENDING으로 전환된다.")
+    void 만료된_비공개_공지를_삭제하면_이미지가_삭제_대기로_전환된다() {
+        // given
+        Long expiredDraftId = noticeService.createNotice().noticeId();
+        NoticeImageAsset uploadedImage = noticeImageAssetRepository.save(
+                createNoticeImageAsset(expiredDraftId, "notices/202610/expired.png", NoticeImageAssetStatus.UPLOADED));
+        changeUpdatedAt(expiredDraftId, LocalDateTime.now().minusDays(31));
+
+        // when
+        noticeService.deleteExpiredPrivateNotices();
+        entityManager.flush();
+        entityManager.clear();
+
+        // then
+        NoticeImageAsset image = noticeImageAssetRepository.findById(uploadedImage.getId()).orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(image.getStatus()).isEqualTo(NoticeImageAssetStatus.DELETE_PENDING);
+            softly.assertThat(image.getDeleteRequestedAt()).isNotNull();
+        });
+    }
+
+    private Notice createPublicNotice() {
+        return Notice.builder()
+                .title("제목")
+                .content("내용")
+                .noticeCategory(NoticeCategory.NOTICE)
+                .visibility(NoticeVisibility.PUBLIC)
+                .build();
+    }
+
+    private void changeUpdatedAt(Long noticeId, LocalDateTime updatedAt) {
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE notice SET updated_at = :updatedAt WHERE id = :id")
+                .setParameter("updatedAt", updatedAt)
+                .setParameter("id", noticeId)
+                .executeUpdate();
+        entityManager.clear();
+    }
+
     private NoticeImageAsset createNoticeImageAsset(
             Long noticeId,
             String objectKey,

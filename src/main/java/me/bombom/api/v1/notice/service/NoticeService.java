@@ -19,6 +19,7 @@ import me.bombom.api.v1.notice.repository.NoticeRepository;
 
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -30,10 +31,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class NoticeService {
+
+    private static final long PRIVATE_NOTICE_RETENTION_DAYS = 30;
 
     private final Clock clock;
     private final NoticeRepository noticeRepository;
@@ -78,6 +82,8 @@ public class NoticeService {
             request.visibility()
         );
 
+        validatePublishable(notice);
+
         if (request.isRepresentative() != null) {
             applyRepresentative(notice, request.isRepresentative());
         }
@@ -87,6 +93,45 @@ public class NoticeService {
         if (request.referencedImageIds() != null) {
             updateReferencedImages(id, request.distinctReferencedImageIds());
         }
+    }
+
+    @Transactional
+    public void deleteExpiredPrivateNotices() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<Notice> expiredNotices = noticeRepository.findAllByVisibilityAndUpdatedAtLessThanEqual(
+                NoticeVisibility.PRIVATE,
+                now.minusDays(PRIVATE_NOTICE_RETENTION_DAYS)
+        );
+        if (expiredNotices.isEmpty()) {
+            return;
+        }
+
+        // TODO: S3 delete 지원이 추가되면 DELETE_PENDING 자산의 실제 객체 삭제 수행
+        List<Long> expiredNoticeIds = expiredNotices.stream()
+                .map(Notice::getId)
+                .toList();
+        for (NoticeImageAsset noticeImage : noticeImageAssetRepository.findAllByNoticeIdIn(expiredNoticeIds)) {
+            noticeImage.markDeletePending(now);
+        }
+
+        noticeRepository.deleteAll(expiredNotices);
+        log.info("만료된 비공개 공지사항 삭제 완료 - deletedCount={}", expiredNotices.size());
+    }
+
+    private void validatePublishable(Notice notice) {
+        if (notice.getVisibility() == NoticeVisibility.PRIVATE) {
+            return;
+        }
+
+        if (hasBlankTitle(notice)) {
+            throw new CIllegalArgumentException(ErrorDetail.BLANK_NOT_ALLOWED)
+                    .addContext("field", "title")
+                    .addContext(ErrorContextKeys.NOTICE_ID, notice.getId());
+        }
+    }
+
+    private boolean hasBlankTitle(Notice notice) {
+        return notice.getTitle() == null || notice.getTitle().isBlank();
     }
 
     private void applyRepresentative(Notice notice, boolean isRepresentative) {
