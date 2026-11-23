@@ -4,6 +4,7 @@ import me.bombom.api.v1.common.resolver.LoginMember;
 import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.enums.Gender;
 import me.bombom.api.v1.member.service.MemberService;
@@ -103,8 +104,8 @@ class MemberControllerTest {
         @Test
         void 로그인한_어드민_정보_조회() throws Exception {
                 // given
-                given(memberService.getMe(argThat(member -> member.getId().equals(1L))))
-                                .willReturn(new GetMemberResponse(1L, "local-admin", "local@bombom.me", "ADMIN"));
+                given(memberService.getMyInfo(argThat(member -> member.getId().equals(1L))))
+                                .willReturn(new MyInfoResponse(1L, "local-admin", "local@bombom.me"));
 
                 // when, then
                 mockMvc.perform(get("/admin/api/v1/members/me"))
@@ -112,7 +113,7 @@ class MemberControllerTest {
                                 .andExpect(jsonPath("$.id").value(1L))
                                 .andExpect(jsonPath("$.nickname").value("local-admin"))
                                 .andExpect(jsonPath("$.email").value("local@bombom.me"))
-                                .andExpect(jsonPath("$.role").value("ADMIN"));
+                                .andExpect(jsonPath("$.role").doesNotExist());
         }
 
         @TestConfiguration

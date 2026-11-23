@@ -7,6 +7,7 @@ import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.domain.Role;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.repository.MemberRepository;
 import me.bombom.api.v1.member.repository.RoleRepository;
@@ -31,13 +32,8 @@ public class MemberService {
         return memberRepository.findMemberInfo(pageable, request.name(), request.role());
     }
 
-    public GetMemberResponse getMe(Member admin) {
-        Role role = roleRepository.findById(admin.getRoleId())
-                .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
-                        .addContext(ErrorContextKeys.OPERATION, "getMe")
-                        .addContext(ErrorContextKeys.ENTITY_TYPE, "role")
-                        .addContext(ErrorContextKeys.MEMBER_ID, admin.getId()));
-        return new GetMemberResponse(admin.getId(), admin.getNickname(), admin.getEmail(), role.getAuthority());
+    public MyInfoResponse getMyInfo(Member admin) {
+        return MyInfoResponse.from(admin);
     }
 
     @Transactional

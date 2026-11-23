@@ -7,6 +7,7 @@ import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.domain.Role;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.fixture.MemberFixture;
 import me.bombom.api.v1.member.repository.MemberRepository;
@@ -97,29 +98,16 @@ class MemberServiceTest {
     @Test
     void 로그인한_어드민_정보를_조회한다() {
         // given
-        Role admin = roleRepository.save(MemberFixture.createRole("ADMIN"));
-        Member member = memberRepository.save(MemberFixture.createMemberWithRole("sangchu", admin.getId()));
+        Member member = memberRepository.save(MemberFixture.createMember("sangchu"));
 
         // when
-        GetMemberResponse response = memberService.getMe(member);
+        MyInfoResponse response = memberService.getMyInfo(member);
 
         // then
         assertSoftly(softly -> {
             softly.assertThat(response.id()).isEqualTo(member.getId());
             softly.assertThat(response.nickname()).isEqualTo("sangchu");
             softly.assertThat(response.email()).isEqualTo("sangchu@example.com");
-            softly.assertThat(response.role()).isEqualTo("ADMIN");
         });
-    }
-
-    @Test
-    void 로그인한_어드민의_역할이_없으면_예외() {
-        // given
-        Member member = memberRepository.save(MemberFixture.createMemberWithRole("nobody", 999L));
-
-        // when, then
-        assertThatThrownBy(() -> memberService.getMe(member))
-                .isInstanceOf(CIllegalArgumentException.class)
-                .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }
 }
