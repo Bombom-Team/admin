@@ -1,9 +1,12 @@
 package me.bombom.api.v1.inquiry.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +27,7 @@ import me.bombom.api.v1.inquiry.domain.InquirySenderType;
 import me.bombom.api.v1.inquiry.service.InquiryRoomService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -108,5 +112,52 @@ class InquiryRoomControllerTest extends ControllerTestSupport {
                 .andExpect(status().isOk());
 
         verify(inquiryRoomService).changeCategory(any(Long.class), any(UpdateInquiryRoomCategoryRequest.class));
+    }
+
+    @Test
+    void 쉼표로_구분한_상태_목록이_바인딩된다() throws Exception {
+        // given
+        given(inquiryRoomService.getRooms(any(GetInquiryRoomsRequest.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        ArgumentCaptor<GetInquiryRoomsRequest> captor = ArgumentCaptor.forClass(GetInquiryRoomsRequest.class);
+
+        // when
+        mockMvc.perform(get("/admin/api/v1/inquiries/rooms")
+                        .param("statuses", "UNCONFIRMED,IN_PROGRESS"))
+                .andExpect(status().isOk());
+
+        // then
+        verify(inquiryRoomService).getRooms(captor.capture(), any(Pageable.class));
+        assertThat(captor.getValue().statuses())
+                .containsExactly(InquiryStatus.UNCONFIRMED, InquiryStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void 반복된_상태_파라미터가_목록으로_바인딩된다() throws Exception {
+        // given
+        given(inquiryRoomService.getRooms(any(GetInquiryRoomsRequest.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        ArgumentCaptor<GetInquiryRoomsRequest> captor = ArgumentCaptor.forClass(GetInquiryRoomsRequest.class);
+
+        // when
+        mockMvc.perform(get("/admin/api/v1/inquiries/rooms")
+                        .param("statuses", "DONE")
+                        .param("statuses", "ON_HOLD"))
+                .andExpect(status().isOk());
+
+        // then
+        verify(inquiryRoomService).getRooms(captor.capture(), any(Pageable.class));
+        assertThat(captor.getValue().statuses())
+                .containsExactly(InquiryStatus.DONE, InquiryStatus.ON_HOLD);
+    }
+
+    @Test
+    void 담당자를_해제한다() throws Exception {
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/inquiries/rooms/1/assignee")
+                        .with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(inquiryRoomService).unassignRoom(eq(1L));
     }
 }

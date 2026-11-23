@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
@@ -32,6 +33,12 @@ public interface MemberControllerApi {
         Page<GetMemberResponse> getMembers(
                         @Parameter(description = "검색 옵션 (role: [ADMIN, USER], name: 이름 검색)") @Valid @ModelAttribute MembersOptionsRequest query,
                         @Parameter(description = "페이징 관련 요청 (예: ?page=0&size=20)") Pageable pageable);
+
+        @Operation(summary = "로그인한 어드민 정보 조회", description = "현재 로그인한 어드민 본인의 id, 닉네임, 이메일, 권한을 조회합니다.")
+        @ApiResponses({
+                        @ApiResponse(responseCode = "200", description = "조회 성공")
+        })
+        GetMemberResponse getMe(@Parameter(hidden = true) Member admin);
 
         @Operation(summary = "회원 권한 수정", description = "특정 회원의 권한(Role)을 수정합니다.")
         @ApiResponses({

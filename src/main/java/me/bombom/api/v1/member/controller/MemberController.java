@@ -1,6 +1,8 @@
 package me.bombom.api.v1.member.controller;
 
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.common.resolver.LoginMember;
+import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
@@ -33,6 +35,12 @@ public class MemberController implements MemberControllerApi {
             @ModelAttribute MembersOptionsRequest query,
             @PageableDefault(size = 20, sort = "id") Pageable pageable) {
         return memberService.getMembers(query, pageable);
+    }
+
+    @Override
+    @GetMapping("/me")
+    public GetMemberResponse getMe(@LoginMember Member admin) {
+        return memberService.getMe(admin);
     }
 
     @Override

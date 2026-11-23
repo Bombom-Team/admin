@@ -94,4 +94,32 @@ class MemberServiceTest {
                 .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }
 
+    @Test
+    void 로그인한_어드민_정보를_조회한다() {
+        // given
+        Role admin = roleRepository.save(MemberFixture.createRole("ADMIN"));
+        Member member = memberRepository.save(MemberFixture.createMemberWithRole("sangchu", admin.getId()));
+
+        // when
+        GetMemberResponse response = memberService.getMe(member);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.id()).isEqualTo(member.getId());
+            softly.assertThat(response.nickname()).isEqualTo("sangchu");
+            softly.assertThat(response.email()).isEqualTo("sangchu@example.com");
+            softly.assertThat(response.role()).isEqualTo("ADMIN");
+        });
+    }
+
+    @Test
+    void 로그인한_어드민의_역할이_없으면_예외() {
+        // given
+        Member member = memberRepository.save(MemberFixture.createMemberWithRole("nobody", 999L));
+
+        // when, then
+        assertThatThrownBy(() -> memberService.getMe(member))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+    }
 }

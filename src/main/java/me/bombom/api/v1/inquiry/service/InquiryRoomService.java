@@ -49,6 +49,12 @@ public class InquiryRoomService {
         room.assign(request.assigneeId());
     }
 
+    @Transactional
+    public void unassignRoom(Long roomId) {
+        InquiryRoom room = getRoomById(roomId);
+        room.unassign();
+    }
+
     public Page<InquiryRoomResponse> getRooms(GetInquiryRoomsRequest request, Pageable pageable) {
         Page<InquiryRoom> rooms = inquiryRoomRepository.findRoomsForAdmin(request, pageable);
         List<InquiryRoom> roomContent = rooms.getContent();

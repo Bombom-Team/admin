@@ -31,6 +31,15 @@ public class MemberService {
         return memberRepository.findMemberInfo(pageable, request.name(), request.role());
     }
 
+    public GetMemberResponse getMe(Member admin) {
+        Role role = roleRepository.findById(admin.getRoleId())
+                .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
+                        .addContext(ErrorContextKeys.OPERATION, "getMe")
+                        .addContext(ErrorContextKeys.ENTITY_TYPE, "role")
+                        .addContext(ErrorContextKeys.MEMBER_ID, admin.getId()));
+        return new GetMemberResponse(admin.getId(), admin.getNickname(), admin.getEmail(), role.getAuthority());
+    }
+
     @Transactional
     public void updateRole(Long memberId, UpdateRoleRequest request) {
         String authority = request.authority();

@@ -29,7 +29,9 @@ public interface InquiryRoomControllerApi {
 
     @Operation(
             summary = "문의 채팅방 목록 조회",
-            description = "상태/담당자/카테고리로 필터링하여 조회합니다. "
+            description = "상태 목록(statuses)/담당자/카테고리로 필터링하여 조회합니다. "
+                    + "statuses는 여러 개 지정할 수 있습니다(예: ?statuses=UNCONFIRMED,IN_PROGRESS 또는 "
+                    + "?statuses=UNCONFIRMED&statuses=IN_PROGRESS). 비우면 전체 상태를 조회합니다. "
                     + "목록은 최신 메시지 시각(없으면 방 생성 시각) 기준 내림차순으로 정렬되며, "
                     + "각 방에는 문의자 정보(회원/게스트)와 담당자 닉네임, 최근 메시지 미리보기가 함께 내려갑니다.")
     @ApiResponses({ @ApiResponse(responseCode = "200", description = "목록 조회 성공") })
@@ -52,6 +54,13 @@ public interface InquiryRoomControllerApi {
     void assignRoom(
             @Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId,
             @Valid @RequestBody AssignInquiryRoomRequest request);
+
+    @Operation(summary = "담당자 해제", description = "채팅방의 담당자를 '미정'으로 되돌립니다. 이미 담당자가 없어도 성공합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "해제 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방", content = @Content)
+    })
+    void unassignRoom(@Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId);
 
     @Operation(summary = "채팅방 상태 변경")
     @ApiResponses({

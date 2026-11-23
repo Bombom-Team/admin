@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import java.util.List;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorDetail;
@@ -62,7 +63,7 @@ class InquiryRoomServiceTest {
         InquiryRoom room2 = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
         room2.changeStatus(InquiryStatus.DONE);
 
-        GetInquiryRoomsRequest request = new GetInquiryRoomsRequest(InquiryStatus.UNCONFIRMED, null, null);
+        GetInquiryRoomsRequest request = new GetInquiryRoomsRequest(List.of(InquiryStatus.UNCONFIRMED), null, null);
         Pageable pageable = PageRequest.of(0, 10);
 
         // when
@@ -286,5 +287,41 @@ class InquiryRoomServiceTest {
             softly.assertThat(response.assigneeNickname()).isNull();
             softly.assertThat(response.lastMessage().adminNickname()).isNull();
         });
+    }
+
+    @Test
+    void 담당자를_해제하면_미정이_된다() {
+        // given
+        Member assignee = memberRepository.save(MemberFixture.createMember("담당자"));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(assignee.getId());
+
+        // when
+        inquiryRoomService.unassignRoom(room.getId());
+
+        // then
+        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
+        assertThat(updated.getAssigneeId()).isNull();
+    }
+
+    @Test
+    void 담당자가_없는_방을_해제해도_예외가_발생하지_않는다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+
+        // when
+        inquiryRoomService.unassignRoom(room.getId());
+
+        // then
+        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
+        assertThat(updated.getAssigneeId()).isNull();
+    }
+
+    @Test
+    void 존재하지_않는_채팅방의_담당자_해제는_실패한다() {
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(999L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }
 }
