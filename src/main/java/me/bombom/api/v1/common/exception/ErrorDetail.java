@@ -28,6 +28,7 @@ public enum ErrorDetail {
     INQUIRY_ROOM_CLOSED(HttpStatus.BAD_REQUEST, "M015", "종료된 문의는 답변할 수 없습니다."),
     NOTICE_IMAGE_NOT_REGISTERED(HttpStatus.BAD_REQUEST, "M016", "해당 공지사항에 등록되지 않은 이미지입니다."),
     PRIVATE_NOTICE_NOT_REPRESENTABLE(HttpStatus.BAD_REQUEST, "M017", "비공개 공지사항은 대표 공지로 지정할 수 없습니다."),
+    INQUIRY_ASSIGNEE_CHANGED(HttpStatus.CONFLICT, "M018", "다른 운영자가 담당자를 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
 
     /*
     * J : 인증

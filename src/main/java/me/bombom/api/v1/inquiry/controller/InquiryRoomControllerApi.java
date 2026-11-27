@@ -19,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "InquiryRoom", description = "문의 채팅방 관리 API")
 @ApiResponses({
@@ -49,18 +50,23 @@ public interface InquiryRoomControllerApi {
     @Operation(summary = "담당자 지정/변경")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "지정 성공"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방 또는 어드민", content = @Content)
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방 또는 어드민(role_id=2)이 아닌 담당자", content = @Content),
+            @ApiResponse(responseCode = "409", description = "currentAssigneeId가 실제 담당자와 다름. 다른 운영자가 먼저 바꿨으므로 다시 조회", content = @Content)
     })
     void assignRoom(
             @Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId,
             @Valid @RequestBody AssignInquiryRoomRequest request);
 
-    @Operation(summary = "담당자 해제", description = "채팅방의 담당자를 '미정'으로 되돌립니다. 이미 담당자가 없어도 성공합니다.")
+    @Operation(summary = "담당자 해제", description = "채팅방의 담당자를 '미정'으로 되돌립니다. 화면에 표시된 현재 담당자를 currentAssigneeId로 보내야 합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방", content = @Content)
+            @ApiResponse(responseCode = "400", description = "currentAssigneeId 누락", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방", content = @Content),
+            @ApiResponse(responseCode = "409", description = "currentAssigneeId가 실제 담당자와 다름(이미 미정인 경우 포함). 다시 조회", content = @Content)
     })
-    void unassignRoom(@Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId);
+    void unassignRoom(
+            @Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId,
+            @Parameter(description = "화면에 표시된 현재 담당자 ID") @RequestParam @Positive Long currentAssigneeId);
 
     @Operation(summary = "채팅방 상태 변경")
     @ApiResponses({

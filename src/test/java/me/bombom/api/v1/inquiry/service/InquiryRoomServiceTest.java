@@ -40,6 +40,8 @@ import org.springframework.data.domain.Pageable;
 @Import({ InquiryRoomService.class, QuerydslConfig.class })
 class InquiryRoomServiceTest {
 
+    private static final long ADMIN_ROLE_ID = 2L;
+
     @Autowired
     private InquiryRoomService inquiryRoomService;
 
@@ -123,14 +125,47 @@ class InquiryRoomServiceTest {
     void 담당자_지정() {
         // given
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
-        Member assignee = memberRepository.save(MemberFixture.createMember("담당자"));
+        Member assignee = memberRepository.save(MemberFixture.createMemberWithRole("담당자", ADMIN_ROLE_ID));
 
         // when
-        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(assignee.getId()));
+        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(assignee.getId(), null));
 
         // then
         InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
         assertThat(updated.getAssigneeId()).isEqualTo(assignee.getId());
+    }
+
+    @Test
+    void 현재_담당자가_일치하면_다른_어드민으로_변경한다() {
+        // given
+        Member before = memberRepository.save(MemberFixture.createMemberWithRole("이전담당자", ADMIN_ROLE_ID));
+        Member after = memberRepository.save(MemberFixture.createMemberWithRole("새담당자", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(before.getId());
+
+        // when
+        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(after.getId(), before.getId()));
+
+        // then
+        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
+        assertThat(updated.getAssigneeId()).isEqualTo(after.getId());
+    }
+
+    @Test
+    void 현재_담당자가_다르면_담당자_지정은_충돌로_실패한다() {
+        // given
+        Member other = memberRepository.save(MemberFixture.createMemberWithRole("먼저맡은어드민", ADMIN_ROLE_ID));
+        Member me = memberRepository.save(MemberFixture.createMemberWithRole("나", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(other.getId());
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(
+                room.getId(), new AssignInquiryRoomRequest(me.getId(), null)))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId())
+                .isEqualTo(other.getId());
     }
 
     @Test
@@ -140,9 +175,23 @@ class InquiryRoomServiceTest {
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
 
         // when & then
-        assertThatThrownBy(() -> inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(999L)))
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(999L, null)))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .hasMessage(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+    }
+
+    @Test
+    void 어드민이_아닌_회원은_담당자로_지정할_수_없다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        Member normalMember = memberRepository.save(MemberFixture.createMember("일반회원"));
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(
+                room.getId(), new AssignInquiryRoomRequest(normalMember.getId(), null)))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId()).isNull();
     }
 
     @Test
@@ -290,14 +339,14 @@ class InquiryRoomServiceTest {
     }
 
     @Test
-    void 담당자를_해제하면_미정이_된다() {
+    void 현재_담당자가_일치하면_담당자를_해제해_미정이_된다() {
         // given
-        Member assignee = memberRepository.save(MemberFixture.createMember("담당자"));
+        Member assignee = memberRepository.save(MemberFixture.createMemberWithRole("담당자", ADMIN_ROLE_ID));
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
         room.assign(assignee.getId());
 
         // when
-        inquiryRoomService.unassignRoom(room.getId());
+        inquiryRoomService.unassignRoom(room.getId(), assignee.getId());
 
         // then
         InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
@@ -305,22 +354,33 @@ class InquiryRoomServiceTest {
     }
 
     @Test
-    void 담당자가_없는_방을_해제해도_예외가_발생하지_않는다() {
+    void 현재_담당자가_다르면_담당자_해제는_충돌로_실패한다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(200L);
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(room.getId(), 100L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId()).isEqualTo(200L);
+    }
+
+    @Test
+    void 이미_미정인_방을_해제하면_충돌로_실패한다() {
         // given
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
 
-        // when
-        inquiryRoomService.unassignRoom(room.getId());
-
-        // then
-        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
-        assertThat(updated.getAssigneeId()).isNull();
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(room.getId(), 100L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
     }
 
     @Test
     void 존재하지_않는_채팅방의_담당자_해제는_실패한다() {
         // when & then
-        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(999L))
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(999L, 100L))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }

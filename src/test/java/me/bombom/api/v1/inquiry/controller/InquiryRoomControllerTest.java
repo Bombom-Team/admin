@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,7 +71,7 @@ class InquiryRoomControllerTest extends ControllerTestSupport {
     @DisplayName("담당자를 지정한다.")
     void 담당자_지정() throws Exception {
         // given
-        AssignInquiryRoomRequest request = new AssignInquiryRoomRequest(100L);
+        AssignInquiryRoomRequest request = new AssignInquiryRoomRequest(100L, null);
 
         // when & then
         mockMvc.perform(patch("/admin/api/v1/inquiries/rooms/1/assignee")
@@ -80,6 +81,27 @@ class InquiryRoomControllerTest extends ControllerTestSupport {
                 .andExpect(status().isOk());
 
         verify(inquiryRoomService).assignRoom(any(Long.class), any(AssignInquiryRoomRequest.class));
+    }
+
+    @Test
+    void 담당자_지정_요청의_현재_담당자가_서비스로_전달된다() throws Exception {
+        // given
+        String body = """
+                {"assigneeId": 100, "currentAssigneeId": 200}
+                """;
+        ArgumentCaptor<AssignInquiryRoomRequest> captor = ArgumentCaptor.forClass(AssignInquiryRoomRequest.class);
+
+        // when
+        mockMvc.perform(patch("/admin/api/v1/inquiries/rooms/1/assignee")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+
+        // then
+        verify(inquiryRoomService).assignRoom(eq(1L), captor.capture());
+        assertThat(captor.getValue().assigneeId()).isEqualTo(100L);
+        assertThat(captor.getValue().currentAssigneeId()).isEqualTo(200L);
     }
 
     @Test
@@ -155,9 +177,20 @@ class InquiryRoomControllerTest extends ControllerTestSupport {
     void 담당자를_해제한다() throws Exception {
         // when & then
         mockMvc.perform(delete("/admin/api/v1/inquiries/rooms/1/assignee")
+                        .param("currentAssigneeId", "100")
                         .with(csrf()))
                 .andExpect(status().isOk());
 
-        verify(inquiryRoomService).unassignRoom(eq(1L));
+        verify(inquiryRoomService).unassignRoom(eq(1L), eq(100L));
+    }
+
+    @Test
+    void 현재_담당자_없이_담당자_해제를_요청하면_400을_반환한다() throws Exception {
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/inquiries/rooms/1/assignee")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(inquiryRoomService);
     }
 }
