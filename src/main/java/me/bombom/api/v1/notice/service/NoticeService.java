@@ -24,6 +24,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import me.bombom.api.v1.notice.dto.NoticeTranslationItem;
+import me.bombom.api.v1.notice.dto.NoticeTranslationPatch;
+import me.bombom.api.v1.notice.repository.NoticeTranslationRepository;
+import me.bombom.api.v1.notice.domain.NoticeTranslation;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,6 +39,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class NoticeService {
 
+    private final NoticeTranslationRepository noticeTranslationRepository;
     private final Clock clock;
     private final NoticeRepository noticeRepository;
     private final NoticeImageAssetRepository noticeImageAssetRepository;
@@ -47,6 +52,8 @@ public class NoticeService {
     public GetNoticeDetailResponse getNotice(Long id) {
         return noticeRepository.findById(id)
                 .map(GetNoticeDetailResponse::from)
+                .map(response -> response.withTranslations(noticeTranslationRepository.findAllByNoticeIdOrderByLanguage(id)
+                        .stream().map(NoticeTranslationItem::from).toList()))
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext(ErrorContextKeys.ENTITY_TYPE, "notice")
                         .addContext(ErrorContextKeys.NOTICE_ID, id)
@@ -82,10 +89,32 @@ public class NoticeService {
             applyRepresentative(notice, request.isRepresentative());
         }
 
+        patchTranslations(id, request.translations());
         clearRepresentativeIfNotPublic(notice);
 
         if (request.referencedImageIds() != null) {
             updateReferencedImages(id, request.distinctReferencedImageIds());
+        }
+    }
+
+    private void patchTranslations(Long id, List<NoticeTranslationPatch> translations) {
+        if (translations == null) {
+            return;
+        }
+        for (NoticeTranslationPatch patch : translations) {
+            if (!patch.isTitlePresent() && !patch.isContentPresent()) {
+                continue;
+            }
+            var existing = noticeTranslationRepository.findByNoticeIdAndLanguage(id, patch.language());
+            var row = existing.orElseGet(() -> new NoticeTranslation(id, patch.language(), null, null));
+            String title = patch.isTitlePresent() ? patch.getTitle() : row.getTitle();
+            String content = patch.isContentPresent() ? patch.getContent() : row.getContent();
+            if (title == null && content == null) {
+                existing.ifPresent(noticeTranslationRepository::delete);
+            } else {
+                row.update(title, content);
+                noticeTranslationRepository.save(row);
+            }
         }
     }
 

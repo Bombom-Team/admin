@@ -63,7 +63,7 @@ public interface NoticeControllerApi {
         })
         void updateNotice(
                         @Parameter(description = "수정할 공지사항 ID") @PathVariable @Positive(message = "id는 1 이상의 값이어야 합니다.") Long id,
-                        @RequestBody UpdateNoticeRequest request);
+                        @Valid @RequestBody UpdateNoticeRequest request);
 
         @Operation(summary = "공지사항 이미지 업로드", description = "공지사항 본문에 사용할 이미지를 업로드하고 이미지 id와 URL을 반환합니다. 반환된 이미지 id는 공지사항 수정 API의 referencedImageIds로 전달해야 참조 상태로 확정됩니다.")
         @ApiResponses({

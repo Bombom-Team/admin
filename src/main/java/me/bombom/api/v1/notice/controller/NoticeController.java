@@ -65,7 +65,7 @@ public class NoticeController implements NoticeControllerApi {
     @PatchMapping("/{id}")
     public void updateNotice(
             @PathVariable @Positive(message = "id는 1 이상의 값이어야 합니다.") Long id,
-            @RequestBody UpdateNoticeRequest request) {
+            @Valid @RequestBody UpdateNoticeRequest request) {
         noticeService.updateNotice(id, request);
     }
 

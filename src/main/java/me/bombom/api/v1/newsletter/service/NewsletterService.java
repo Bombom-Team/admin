@@ -20,6 +20,10 @@ import me.bombom.api.v1.newsletter.repository.NewsletterRepository;
 import me.bombom.api.v1.newsletter.repository.NewsletterSubscriptionCountRepository;
 import me.bombom.api.v1.subscribe.domain.NewsletterSubscriptionCount;
 
+import me.bombom.api.v1.newsletter.repository.NewsletterTranslationRepository;
+import me.bombom.api.v1.newsletter.domain.NewsletterTranslation;
+import me.bombom.api.v1.newsletter.dto.NewsletterTranslationItem;
+import me.bombom.api.v1.newsletter.dto.NewsletterTranslationPatch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +39,7 @@ public class NewsletterService {
 
     private static final int LONG_TERM_SUSPENSION_MONTHS = 6;
 
+    private final NewsletterTranslationRepository translationRepository;
     private final Clock clock;
     private final NewsletterRepository newsletterRepository;
     private final NewsletterDetailRepository newsletterDetailRepository;
@@ -50,6 +55,7 @@ public class NewsletterService {
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 
         Newsletter newsletter = newsletterRepository.save(request.toNewsletterEntity(newsletterDetail.getId(), category.getId()));
+        saveTranslations(newsletter.getId(), request.translations());
         newsletterPreviousPolicyRepository.save(request.toNewsletterPreviousPolicy(newsletter.getId()));
         newsletterSubscriptionCountRepository.save(NewsletterSubscriptionCount.from(newsletter.getId()));
         return newsletter.getId();
@@ -61,6 +67,8 @@ public class NewsletterService {
 
     public GetNewsletterResponse getNewsletterDetail(Long id) {
         return newsletterRepository.findNewsletter(id, suspensionThreshold())
+                .map(response -> response.withTranslations(translationRepository.findAllByNewsletterIdOrderByLanguage(id)
+                        .stream().map(NewsletterTranslationItem::from).toList()))
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext(ErrorContextKeys.ENTITY_TYPE, "newsletter")
                         .addContext(ErrorContextKeys.OPERATION, "getNewsletter"));
@@ -71,6 +79,7 @@ public class NewsletterService {
         Newsletter newsletter = findNewsletter(id);
         NewsletterDetail newsletterDetail = findNewsletterDetail(newsletter.getDetailId());
 
+        patchTranslations(id, request.translations());
         Long categoryId = resolveCategoryId(request.category());
 
         newsletter.update(
@@ -115,6 +124,42 @@ public class NewsletterService {
         newsletterPreviousPolicyRepository.deleteByNewsletterId(id);
         newsletterRepository.delete(newsletter);
         newsletterDetailRepository.deleteById(newsletter.getDetailId());
+    }
+
+    private void patchTranslations(Long id, List<NewsletterTranslationPatch> translations) {
+        if (translations == null) {
+            return;
+        }
+        for (NewsletterTranslationPatch patch : translations) {
+            if (!patch.isNamePresent() && !patch.isDescriptionPresent()) {
+                continue;
+            }
+            var existing = translationRepository.findByNewsletterIdAndLanguage(id, patch.language());
+            var row = existing.orElseGet(() -> new NewsletterTranslation(id, patch.language(), null, null));
+            String name = patch.isNamePresent() ? patch.getName() : row.getName();
+            String description = patch.isDescriptionPresent() ? patch.getDescription() : row.getDescription();
+            if (name == null && description == null) {
+                existing.ifPresent(translationRepository::delete);
+            } else {
+                row.update(name, description);
+                translationRepository.save(row);
+            }
+        }
+    }
+
+    private void saveTranslations(Long id, List<NewsletterTranslationItem> translations) {
+        if (translations == null) {
+            return;
+        }
+        for (NewsletterTranslationItem item : translations) {
+            if (item.name() == null && item.description() == null) {
+                continue;
+            }
+            NewsletterTranslation row = translationRepository.findByNewsletterIdAndLanguage(id, item.language())
+                    .orElseGet(() -> new NewsletterTranslation(id, item.language(), null, null));
+            row.update(item.name(), item.description());
+            translationRepository.save(row);
+        }
     }
 
     private LocalDate suspensionThreshold() {

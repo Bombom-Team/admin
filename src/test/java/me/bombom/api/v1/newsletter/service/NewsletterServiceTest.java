@@ -1,5 +1,8 @@
 package me.bombom.api.v1.newsletter.service;
 
+import me.bombom.api.v1.newsletter.dto.NewsletterTranslationItem;
+import me.bombom.api.v1.newsletter.dto.NewsletterTranslationPatch;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -60,6 +63,45 @@ class NewsletterServiceTest {
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
 
     @Test
+    @DisplayName("영어 번역을 함께 생성하고 PATCH에서 생략한 영어 설명을 유지한다.")
+    void updateEnglishName() throws Exception {
+        categoryRepository.save(NewsletterFixture.createCategory("테크"));
+        newsletterService.create(new CreateNewsletterRequest(
+                "이름", "설명", "image", "test@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, java.util.List.of(new NewsletterTranslationItem("en", "First", "Description"), new NewsletterTranslationItem("ja", "日本語", null))
+        ));
+        Long id = newsletterRepository.findAll().getFirst().getId();
+
+        newsletterService.update(id, new UpdateNewsletterRequest(
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, java.util.List.of(new ObjectMapper().readValue("{\"language\":\"en\",\"name\":\"Updated\"}", NewsletterTranslationPatch.class))
+        ));
+
+        GetNewsletterResponse result = newsletterService.getNewsletterDetail(id);
+        assertSoftly(softly -> {
+            softly.assertThat(result.name()).isEqualTo("이름");
+            softly.assertThat(result.translations().getFirst().name()).isEqualTo("Updated");
+            softly.assertThat(result.translations()).containsExactly(
+                    new NewsletterTranslationItem("en", "Updated", "Description"),
+                    new NewsletterTranslationItem("ja", "日本語", null));
+        });
+        newsletterService.update(id, new ObjectMapper().readValue(
+                """
+                {"translations":[{"language":"en","description":null}]}
+                """, UpdateNewsletterRequest.class));
+        assertThat(newsletterService.getNewsletterDetail(id).translations().getFirst().name()).isEqualTo("Updated");
+        assertThat(newsletterService.getNewsletterDetail(id).translations().getFirst().description()).isNull();
+
+        newsletterService.update(id, new ObjectMapper().readValue(
+                """
+                {"translations":[{"language":"en","name":null}]}
+                """, UpdateNewsletterRequest.class));
+        assertThat(newsletterService.getNewsletterDetail(id).translations()).extracting(NewsletterTranslationItem::language).containsExactly("ja");
+
+    }
+
+    @Test
     @DisplayName("뉴스레터를 생성한다.")
     void createNewsletter() {
         // given
@@ -80,7 +122,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0
+                0, null
         );
 
         // when
@@ -116,7 +158,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0
+                0, null
         );
 
         // when & then
@@ -323,7 +365,7 @@ class NewsletterServiceTest {
                 me.bombom.api.v1.newsletter.domain.NewsletterPreviousStrategy.FIXED_ONLY,
                 10,
                 null,
-                null);
+                null, null);
 
         // when
         newsletterService.update(newsletter.getId(), request);
@@ -352,7 +394,7 @@ class NewsletterServiceTest {
         // given
         UpdateNewsletterRequest request = new UpdateNewsletterRequest(
                 "New Name", null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
 
         // when & then
         assertThatThrownBy(() -> newsletterService.update(999L, request))

@@ -8,8 +8,13 @@ public record GetNoticeDetailResponse(
         String title,
         NoticeCategory noticeCategory,
         String content,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        @lombok.With java.util.List<NoticeTranslationItem> translations
 ) {
+
+    public GetNoticeDetailResponse(String title, NoticeCategory noticeCategory, String content, LocalDateTime createdAt) {
+        this(title, noticeCategory, content, createdAt, java.util.List.of());
+    }
 
     public static GetNoticeDetailResponse from(Notice notice) {
         return new GetNoticeDetailResponse(
