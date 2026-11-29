@@ -8,6 +8,7 @@ import me.bombom.api.v1.notice.domain.NoticeImageAsset;
 import me.bombom.api.v1.notice.domain.NoticeImageAssetStatus;
 import me.bombom.api.v1.notice.domain.NoticeRepresentative;
 import me.bombom.api.v1.notice.domain.NoticeVisibility;
+import me.bombom.api.v1.notice.dto.CreateNoticeRequest;
 import me.bombom.api.v1.notice.dto.CreateNoticeResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeDetailResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeResponse;
@@ -66,6 +67,20 @@ public class NoticeService {
                 .visibility(NoticeVisibility.PRIVATE)
                 .build();
         return CreateNoticeResponse.from(noticeRepository.save(notice));
+    }
+
+    @Transactional
+    public CreateNoticeResponse createNotice(CreateNoticeRequest request) {
+        CreateNoticeResponse draft = createNotice();
+        if (request.translations() != null) {
+            for (NoticeTranslationItem item : request.translations()) {
+                if (item.title() != null || item.content() != null) {
+                    noticeTranslationRepository.save(new NoticeTranslation(draft.noticeId(), item.language(),
+                            item.title(), item.content()));
+                }
+            }
+        }
+        return draft;
     }
 
     @Transactional

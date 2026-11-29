@@ -1,5 +1,8 @@
 package me.bombom.api.v1.notice.controller;
 
+import jakarta.validation.Valid;
+
+import me.bombom.api.v1.notice.dto.CreateNoticeRequest;
 import me.bombom.api.v1.notice.dto.CreateNoticeResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeDetailResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeResponse;
@@ -57,8 +60,8 @@ public class NoticeController implements NoticeControllerApi {
     @Override
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CreateNoticeResponse createNotice() {
-        return noticeService.createNotice();
+    public CreateNoticeResponse createNotice(@Valid @RequestBody(required = false) CreateNoticeRequest request) {
+        return request == null ? noticeService.createNotice() : noticeService.createNotice(request);
     }
 
     @Override

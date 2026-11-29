@@ -115,7 +115,8 @@ public class NewsletterRequestService {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0
+                0,
+                java.util.List.of()
         );
     }
 
