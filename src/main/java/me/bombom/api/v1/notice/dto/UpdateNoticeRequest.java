@@ -15,8 +15,15 @@ public record UpdateNoticeRequest(
         NoticeCategory noticeCategory,
         NoticeVisibility visibility,
         Boolean isRepresentative,
-        List<Long> referencedImageIds
+        List<Long> referencedImageIds,
+        @me.bombom.api.v1.common.validation.UniqueTranslationLanguages
+        @jakarta.validation.Valid List<@jakarta.validation.constraints.NotNull NoticeTranslationPatch> translations
 ) {
+
+    public UpdateNoticeRequest(String title, String content, NoticeCategory noticeCategory,
+            NoticeVisibility visibility, Boolean isRepresentative, List<Long> referencedImageIds) {
+        this(title, content, noticeCategory, visibility, isRepresentative, referencedImageIds, null);
+    }
 
     public void validate() {
         validateReferencedImageIds();

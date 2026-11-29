@@ -51,7 +51,7 @@ public class NewsletterController implements NewsletterControllerApi {
 
     @Override
     @PatchMapping("/{id}")
-    public void updateNewsletter(@PathVariable Long id, @RequestBody UpdateNewsletterRequest request) {
+    public void updateNewsletter(@PathVariable Long id, @Valid @RequestBody UpdateNewsletterRequest request) {
         newsletterService.update(id, request);
     }
 

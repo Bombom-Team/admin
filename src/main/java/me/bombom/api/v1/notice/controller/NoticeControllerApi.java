@@ -1,5 +1,8 @@
 package me.bombom.api.v1.notice.controller;
 
+import jakarta.validation.Valid;
+
+import me.bombom.api.v1.notice.dto.CreateNoticeRequest;
 import me.bombom.api.v1.notice.dto.CreateNoticeResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeDetailResponse;
 import me.bombom.api.v1.notice.dto.GetNoticeResponse;
@@ -54,7 +57,7 @@ public interface NoticeControllerApi {
         @ApiResponses({
                         @ApiResponse(responseCode = "201", description = "공지사항 초안 생성 성공")
         })
-        CreateNoticeResponse createNotice();
+        CreateNoticeResponse createNotice(@Valid @RequestBody(required = false) CreateNoticeRequest request);
 
         @Operation(summary = "공지사항 수정", description = "공지사항 초안의 내용을 채우고 공개 여부/대표 지정을 변경합니다. 대표 공지는 전체에서 1건만 유지됩니다.")
         @ApiResponses({
@@ -63,7 +66,7 @@ public interface NoticeControllerApi {
         })
         void updateNotice(
                         @Parameter(description = "수정할 공지사항 ID") @PathVariable @Positive(message = "id는 1 이상의 값이어야 합니다.") Long id,
-                        @RequestBody UpdateNoticeRequest request);
+                        @Valid @RequestBody UpdateNoticeRequest request);
 
         @Operation(summary = "공지사항 이미지 업로드", description = "공지사항 본문에 사용할 이미지를 업로드하고 이미지 id와 URL을 반환합니다. 반환된 이미지 id는 공지사항 수정 API의 referencedImageIds로 전달해야 참조 상태로 확정됩니다.")
         @ApiResponses({

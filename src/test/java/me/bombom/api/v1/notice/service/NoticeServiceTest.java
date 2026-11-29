@@ -59,6 +59,26 @@ class NoticeServiceTest {
     private EntityManager entityManager;
 
     @Test
+    void translationsFollowDraftLifecycle() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var draft = noticeService.createNotice(mapper.readValue("""
+                {"translations":[{"language":"en","title":"News","content":"Body"},{"language":"ja","title":"記事"}]}
+                """, me.bombom.api.v1.notice.dto.CreateNoticeRequest.class));
+        noticeService.updateNotice(draft.noticeId(), mapper.readValue("""
+                {"translations":[{"language":"en","content":null}]}
+                """, UpdateNoticeRequest.class));
+        var remaining = noticeService.getNotice(draft.noticeId()).translations();
+        assertThat(remaining).hasSize(2);
+        assertThat(remaining.getFirst().title()).isEqualTo("News");
+        assertThat(remaining.getFirst().content()).isNull();
+        noticeService.updateNotice(draft.noticeId(), mapper.readValue("""
+                {"translations":[{"language":"en","title":null}]}
+                """, UpdateNoticeRequest.class));
+        assertThat(noticeService.getNotice(draft.noticeId()).translations())
+                .extracting(me.bombom.api.v1.notice.dto.NoticeTranslationItem::language).containsExactly("ja");
+    }
+
+    @Test
     @DisplayName("공지사항 초안을 생성하면 비공개 상태의 빈 공지가 저장되고 id가 반환된다.")
     void createNotice() {
         // when

@@ -6,6 +6,11 @@ import me.bombom.api.v1.newsletter.domain.NewsletterDetail;
 import me.bombom.api.v1.newsletter.domain.NewsletterPreviousPolicy;
 import me.bombom.api.v1.newsletter.domain.NewsletterPreviousStrategy;
 
+import java.util.List;
+import jakarta.validation.Valid;
+import me.bombom.api.v1.common.validation.UniqueTranslationLanguages;
+import jakarta.validation.constraints.NotNull;
+
 public record CreateNewsletterRequest(
         @NotBlank String name,
         @NotBlank String description,
@@ -25,7 +30,9 @@ public record CreateNewsletterRequest(
         NewsletterPreviousStrategy previousStrategy,
         int previousFixedCount,
         int previousRecentCount,
-        int previousExposureRatio
+        int previousExposureRatio,
+        @UniqueTranslationLanguages
+        @Valid List<@NotNull NewsletterTranslationItem> translations
 ) {
 
     public NewsletterDetail toDetailEntity() {
