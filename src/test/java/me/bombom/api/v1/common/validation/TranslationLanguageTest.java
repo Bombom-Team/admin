@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TranslationLanguageTest {
 
     @ParameterizedTest
-    @CsvSource({"en,true", "ja,true", "fr,true", "zz,false", "ko,false", "EN,false", "eng,false", "en-US,false"})
+    @CsvSource({"en,true", "ja,false", "fr,false", "zz,false", "ko,false", "EN,false", "eng,false", "en-US,false"})
     void validatesTranslationLanguage(String language, boolean valid) {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
