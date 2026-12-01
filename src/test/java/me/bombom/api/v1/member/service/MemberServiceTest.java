@@ -22,6 +22,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
 
@@ -37,6 +38,9 @@ class MemberServiceTest {
 
     @Autowired
     private RoleRepository roleRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void 회원_목록_조회_name_role_필터_적용() {
@@ -66,12 +70,23 @@ class MemberServiceTest {
         Role user = roleRepository.save(MemberFixture.createRole("USER"));
         Member member = memberRepository.save(MemberFixture.createMemberWithRole("hong", user.getId()));
 
+        String insertSession = """
+                INSERT INTO SPRING_SESSION
+                    (PRIMARY_ID, SESSION_ID, CREATION_TIME, LAST_ACCESS_TIME, MAX_INACTIVE_INTERVAL, EXPIRY_TIME, PRINCIPAL_NAME)
+                VALUES (?, ?, 0, 0, 60, 60000, ?)
+                """;
+        jdbcTemplate.update(insertSession, "session-1", "id-1", "hong");
+        jdbcTemplate.update(insertSession, "session-2", "id-2", "hong");
+        jdbcTemplate.update(insertSession, "session-3", "id-3", "lee");
+
         // when
         memberService.updateRole(member.getId(), new UpdateRoleRequest("ADMIN"));
         Member updated = memberRepository.findById(member.getId()).orElseThrow();
 
         // then
         assertThat(updated.getRoleId()).isEqualTo(admin.getId());
+        assertThat(jdbcTemplate.queryForList("SELECT PRINCIPAL_NAME FROM SPRING_SESSION", String.class))
+                .containsExactly("lee");
     }
 
     @Test
