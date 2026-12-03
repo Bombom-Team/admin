@@ -7,6 +7,7 @@ import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.domain.Role;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.repository.MemberRepository;
 import me.bombom.api.v1.member.repository.RoleRepository;
@@ -29,6 +30,10 @@ public class MemberService {
 
     public Page<GetMemberResponse> getMembers(MembersOptionsRequest request, Pageable pageable) {
         return memberRepository.findMemberInfo(pageable, request.name(), request.role());
+    }
+
+    public MyInfoResponse getMyInfo(Member admin) {
+        return MyInfoResponse.from(admin);
     }
 
     @Transactional

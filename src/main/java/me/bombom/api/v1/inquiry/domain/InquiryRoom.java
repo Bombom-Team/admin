@@ -66,6 +66,10 @@ public class InquiryRoom extends BaseEntity {
         this.assigneeId = adminId;
     }
 
+    public void unassign() {
+        this.assigneeId = null;
+    }
+
     public void changeStatus(InquiryStatus status) {
         this.status = status;
     }

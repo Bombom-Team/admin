@@ -38,7 +38,7 @@ public class InquiryRoomRepositoryImpl implements CustomInquiryRoomRepository {
         List<InquiryRoom> content = queryFactory
                 .selectFrom(inquiryRoom)
                 .where(
-                        statusEq(request.status()),
+                        statusIn(request.statuses()),
                         assigneeIdEq(request.assigneeId()),
                         categoryIdEq(request.categoryId()))
                 .offset(pageable.getOffset())
@@ -50,18 +50,18 @@ public class InquiryRoomRepositoryImpl implements CustomInquiryRoomRepository {
                 .select(inquiryRoom.count())
                 .from(inquiryRoom)
                 .where(
-                        statusEq(request.status()),
+                        statusIn(request.statuses()),
                         assigneeIdEq(request.assigneeId()),
                         categoryIdEq(request.categoryId()));
 
         return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
     }
 
-    private BooleanExpression statusEq(InquiryStatus status) {
-        if (status == null) {
+    private BooleanExpression statusIn(List<InquiryStatus> statuses) {
+        if (statuses == null || statuses.isEmpty()) {
             return null;
         }
-        return inquiryRoom.status.eq(status);
+        return inquiryRoom.status.in(statuses);
     }
 
     private BooleanExpression assigneeIdEq(Long assigneeId) {

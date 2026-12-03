@@ -3,6 +3,7 @@ package me.bombom.api.v1.inquiry.service;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class InquiryRoomService {
 
+    private static final long ADMIN_ROLE_ID = 2L;
+
     private final InquiryRoomRepository inquiryRoomRepository;
     private final InquiryMessageRepository inquiryMessageRepository;
     private final InquiryCategoryRepository inquiryCategoryRepository;
@@ -44,9 +47,17 @@ public class InquiryRoomService {
 
     @Transactional
     public void assignRoom(Long roomId, AssignInquiryRoomRequest request) {
-        InquiryRoom room = getRoomById(roomId);
-        validateAssigneeExists(request.assigneeId());
+        validateAssigneeIsAdmin(request.assigneeId());
+        InquiryRoom room = getRoomByIdForUpdate(roomId);
+        validateCurrentAssignee(room, request.currentAssigneeId());
         room.assign(request.assigneeId());
+    }
+
+    @Transactional
+    public void unassignRoom(Long roomId, Long currentAssigneeId) {
+        InquiryRoom room = getRoomByIdForUpdate(roomId);
+        validateCurrentAssignee(room, currentAssigneeId);
+        room.unassign();
     }
 
     public Page<InquiryRoomResponse> getRooms(GetInquiryRoomsRequest request, Pageable pageable) {
@@ -148,10 +159,28 @@ public class InquiryRoomService {
         }
     }
 
-    private void validateAssigneeExists(Long assigneeId) {
-        if (!memberRepository.existsById(assigneeId)) {
+    private void validateAssigneeIsAdmin(Long assigneeId) {
+        if (!memberRepository.existsByIdAndRoleId(assigneeId, ADMIN_ROLE_ID)) {
             throw new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
-                    .addContext(ErrorContextKeys.ENTITY_TYPE, "member");
+                    .addContext(ErrorContextKeys.ENTITY_TYPE, "admin")
+                    .addContext("assigneeId", assigneeId);
+        }
+    }
+
+    // 담당자를 읽고 바꾸는 쓰기 작업은 행 락으로 직렬화해서, 동시에 들어온 다른 요청의 담당자 변경을 덮어쓰지 않게 한다
+    public InquiryRoom getRoomByIdForUpdate(Long roomId) {
+        return inquiryRoomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
+                        .addContext(ErrorContextKeys.ENTITY_TYPE, "inquiryRoom"));
+    }
+
+    private void validateCurrentAssignee(InquiryRoom room, Long currentAssigneeId) {
+        if (!Objects.equals(room.getAssigneeId(), currentAssigneeId)) {
+            throw new CIllegalArgumentException(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED)
+                    .addContext(ErrorContextKeys.ENTITY_TYPE, "inquiryRoom")
+                    .addContext("roomId", room.getId())
+                    .addContext("currentAssigneeId", currentAssigneeId)
+                    .addContext("actualAssigneeId", room.getAssigneeId());
         }
     }
 }

@@ -7,6 +7,7 @@ import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.domain.Role;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.fixture.MemberFixture;
 import me.bombom.api.v1.member.repository.MemberRepository;
@@ -109,4 +110,19 @@ class MemberServiceTest {
                 .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }
 
+    @Test
+    void 로그인한_어드민_정보를_조회한다() {
+        // given
+        Member member = memberRepository.save(MemberFixture.createMember("sangchu"));
+
+        // when
+        MyInfoResponse response = memberService.getMyInfo(member);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.id()).isEqualTo(member.getId());
+            softly.assertThat(response.nickname()).isEqualTo("sangchu");
+            softly.assertThat(response.email()).isEqualTo("sangchu@example.com");
+        });
+    }
 }

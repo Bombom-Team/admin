@@ -1,8 +1,11 @@
 package me.bombom.api.v1.member.controller;
 
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.common.resolver.LoginMember;
+import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.dto.GetMemberResponse;
 import me.bombom.api.v1.member.dto.MembersOptionsRequest;
+import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.service.MemberService;
 import org.springframework.data.domain.Page;
@@ -33,6 +36,12 @@ public class MemberController implements MemberControllerApi {
             @ModelAttribute MembersOptionsRequest query,
             @PageableDefault(size = 20, sort = "id") Pageable pageable) {
         return memberService.getMembers(query, pageable);
+    }
+
+    @Override
+    @GetMapping("/me")
+    public MyInfoResponse getMyInfo(@LoginMember Member admin) {
+        return memberService.getMyInfo(admin);
     }
 
     @Override
