@@ -4,6 +4,9 @@ import me.bombom.api.v1.newsletter.domain.NewsletterPreviousStrategy;
 
 import java.util.List;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Size;
 import me.bombom.api.v1.common.validation.UniqueTranslationLanguages;
 import jakarta.validation.constraints.NotNull;
 
@@ -28,6 +31,7 @@ public record UpdateNewsletterRequest(
         Integer previousRecentCount,
         Integer previousExposureRatio,
         @UniqueTranslationLanguages
-        @Valid List<@NotNull NewsletterTranslationPatch> translations
+        @Valid List<@NotNull NewsletterTranslationPatch> translations,
+        List<@NotBlank @Email @Size(max = 60) String> verificationEmails
 ) {
 }
