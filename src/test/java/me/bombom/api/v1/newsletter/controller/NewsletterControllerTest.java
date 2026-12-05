@@ -72,7 +72,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null
+                0, null, null
         );
 
         doReturn(1L).when(newsletterService).create(any(CreateNewsletterRequest.class));
@@ -104,7 +104,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null
+                0, null, null
         );
 
         doThrow(new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
@@ -216,7 +216,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 null,
                 null,
                 null,
-                null, null);
+                null, null, null);
 
         doNothing().when(newsletterService).update(1L, request);
 

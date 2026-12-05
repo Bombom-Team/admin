@@ -30,7 +30,8 @@ public record GetNewsletterResponse(
         // Publication Status fields
         String status,
         LocalDate suspendedAt,
-        @lombok.With java.util.List<NewsletterTranslationItem> translations
+        @lombok.With java.util.List<NewsletterTranslationItem> translations,
+        @lombok.With java.util.List<String> verificationEmails
 ) {
 
     @QueryProjection
@@ -59,6 +60,6 @@ public record GetNewsletterResponse(
         String status,
         LocalDate suspendedAt
     ) {
-        this(id, name, description, imageUrl, email, categoryName, mainPageUrl, subscribeUrl, issueCycle, subscriptionCount, sender, previousNewsletterUrl, previousAllowed, subscribeMethod, previousStrategy, previousFixedCount, previousRecentCount, previousExposureRatio, status, suspendedAt, java.util.List.of());
+        this(id, name, description, imageUrl, email, categoryName, mainPageUrl, subscribeUrl, issueCycle, subscriptionCount, sender, previousNewsletterUrl, previousAllowed, subscribeMethod, previousStrategy, previousFixedCount, previousRecentCount, previousExposureRatio, status, suspendedAt, java.util.List.of(), java.util.List.of());
     }
 }

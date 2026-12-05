@@ -26,8 +26,12 @@ import me.bombom.api.v1.newsletter.dto.NewsletterTranslationItem;
 import me.bombom.api.v1.newsletter.dto.NewsletterTranslationPatch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import me.bombom.api.v1.newsletter.domain.NewsletterVerification;
+import me.bombom.api.v1.newsletter.repository.NewsletterVerificationRepository;
+import java.util.Locale;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -40,6 +44,7 @@ public class NewsletterService {
     private static final int LONG_TERM_SUSPENSION_MONTHS = 6;
 
     private final NewsletterTranslationRepository translationRepository;
+    private final NewsletterVerificationRepository verificationRepository;
     private final Clock clock;
     private final NewsletterRepository newsletterRepository;
     private final NewsletterDetailRepository newsletterDetailRepository;
@@ -47,7 +52,7 @@ public class NewsletterService {
     private final NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
     private final CategoryRepository categoryRepository;
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public Long create(CreateNewsletterRequest request) {
         Category category = categoryRepository.findByName(request.category())
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
@@ -55,6 +60,7 @@ public class NewsletterService {
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 
         Newsletter newsletter = newsletterRepository.save(request.toNewsletterEntity(newsletterDetail.getId(), category.getId()));
+        updateVerificationEmails(newsletter, request.email(), request.verificationEmails());
         saveTranslations(newsletter.getId(), request.translations());
         newsletterPreviousPolicyRepository.save(request.toNewsletterPreviousPolicy(newsletter.getId()));
         newsletterSubscriptionCountRepository.save(NewsletterSubscriptionCount.from(newsletter.getId()));
@@ -69,16 +75,21 @@ public class NewsletterService {
         return newsletterRepository.findNewsletter(id, suspensionThreshold())
                 .map(response -> response.withTranslations(translationRepository.findAllByNewsletterIdOrderByLanguage(id)
                         .stream().map(NewsletterTranslationItem::from).toList()))
+                .map(response -> response.withVerificationEmails(verificationRepository.findAllByNewsletterIdOrderByEmail(id)
+                        .stream()
+                        .map(NewsletterVerification::getEmail)
+                        .toList()))
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext(ErrorContextKeys.ENTITY_TYPE, "newsletter")
                         .addContext(ErrorContextKeys.OPERATION, "getNewsletter"));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public void update(Long id, UpdateNewsletterRequest request) {
         Newsletter newsletter = findNewsletter(id);
         NewsletterDetail newsletterDetail = findNewsletterDetail(newsletter.getDetailId());
 
+        updateVerificationEmails(newsletter, request.email(), request.verificationEmails());
         patchTranslations(id, request.translations());
         Long categoryId = resolveCategoryId(request.category());
 
@@ -120,10 +131,33 @@ public class NewsletterService {
     public void delete(Long id) {
         Newsletter newsletter = findNewsletter(id);
 
+        verificationRepository.deleteByNewsletterId(id);
         newsletterSubscriptionCountRepository.deleteByNewsletterId(id);
         newsletterPreviousPolicyRepository.deleteByNewsletterId(id);
         newsletterRepository.delete(newsletter);
         newsletterDetailRepository.deleteById(newsletter.getDetailId());
+    }
+
+    private void updateVerificationEmails(Newsletter newsletter, String primaryEmail, List<String> verificationEmails) {
+        Long id = newsletter.getId();
+        if (primaryEmail != null && verificationRepository.existsByEmailIgnoreCaseAndNewsletterIdNot(primaryEmail, id)) {
+            throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", primaryEmail);
+        }
+        if (verificationEmails == null) {
+            return;
+        }
+        List<String> emails = verificationEmails.stream()
+                .map(email -> email.toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        verificationRepository.deleteByNewsletterId(id);
+        for (String email : emails) {
+            if (verificationRepository.existsByEmailIgnoreCaseAndNewsletterIdNot(email, id)
+                    || newsletterRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+                throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", email);
+            }
+            verificationRepository.save(new NewsletterVerification(id, email));
+        }
     }
 
     private void patchTranslations(Long id, List<NewsletterTranslationPatch> translations) {

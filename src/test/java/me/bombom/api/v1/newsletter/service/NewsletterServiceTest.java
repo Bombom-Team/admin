@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
+import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.newsletter.domain.Category;
 import me.bombom.api.v1.newsletter.domain.Newsletter;
 import me.bombom.api.v1.newsletter.domain.NewsletterDetail;
@@ -63,22 +64,48 @@ class NewsletterServiceTest {
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
 
     @Test
+    void rejectsVerificationEmailUsedByAnotherNewsletter() throws Exception {
+        categoryRepository.save(NewsletterFixture.createCategory("테크"));
+        CreateNewsletterRequest first = new CreateNewsletterRequest(
+                "첫 번째", "설명", "image", "first@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of("verify@example.com"));
+        newsletterService.create(first);
+        CreateNewsletterRequest second = new CreateNewsletterRequest(
+                "두 번째", "설명", "image", "second@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+        Long id = newsletterService.create(second);
+        UpdateNewsletterRequest request = new ObjectMapper().readValue(
+                "{\"verificationEmails\":[\"VERIFY@example.com\"]}", UpdateNewsletterRequest.class);
+
+        assertThatThrownBy(() -> newsletterService.update(id, request))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+    }
+
+    @Test
     @DisplayName("영어 번역을 함께 생성하고 PATCH에서 생략한 영어 설명을 유지한다.")
     void updateEnglishName() throws Exception {
         categoryRepository.save(NewsletterFixture.createCategory("테크"));
         newsletterService.create(new CreateNewsletterRequest(
                 "이름", "설명", "image", "test@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, java.util.List.of(new NewsletterTranslationItem("en", "First", "Description"), new NewsletterTranslationItem("ja", "日本語", null))
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, java.util.List.of(new NewsletterTranslationItem("en", "First", "Description"), new NewsletterTranslationItem("ja", "日本語", null)), List.of("Verify@example.com")
         ));
         Long id = newsletterRepository.findAll().getFirst().getId();
 
         newsletterService.update(id, new UpdateNewsletterRequest(
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, java.util.List.of(new ObjectMapper().readValue("{\"language\":\"en\",\"name\":\"Updated\"}", NewsletterTranslationPatch.class))
+                null, null, null, null, null, null, java.util.List.of(new ObjectMapper().readValue("{\"language\":\"en\",\"name\":\"Updated\"}", NewsletterTranslationPatch.class)), null
         ));
 
         GetNewsletterResponse result = newsletterService.getNewsletterDetail(id);
+        assertThat(result.verificationEmails()).containsExactly("verify@example.com");
+        newsletterService.update(id, new ObjectMapper().readValue(
+                "{\"verificationEmails\":[]}", UpdateNewsletterRequest.class));
+        assertThat(newsletterService.getNewsletterDetail(id).verificationEmails()).isEmpty();
         assertSoftly(softly -> {
             softly.assertThat(result.name()).isEqualTo("이름");
             softly.assertThat(result.translations().getFirst().name()).isEqualTo("Updated");
@@ -122,7 +149,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null
+                0, null, null
         );
 
         // when
@@ -158,7 +185,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null
+                0, null, null
         );
 
         // when & then
@@ -365,7 +392,7 @@ class NewsletterServiceTest {
                 me.bombom.api.v1.newsletter.domain.NewsletterPreviousStrategy.FIXED_ONLY,
                 10,
                 null,
-                null, null);
+                null, null, null);
 
         // when
         newsletterService.update(newsletter.getId(), request);
@@ -394,7 +421,7 @@ class NewsletterServiceTest {
         // given
         UpdateNewsletterRequest request = new UpdateNewsletterRequest(
                 "New Name", null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
 
         // when & then
         assertThatThrownBy(() -> newsletterService.update(999L, request))

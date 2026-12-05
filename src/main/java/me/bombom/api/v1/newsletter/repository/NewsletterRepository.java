@@ -6,5 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface NewsletterRepository extends JpaRepository<Newsletter, Long>, CustomNewsletterRepository {
 
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
+
     boolean existsByCategoryId(Long categoryId);
 }
