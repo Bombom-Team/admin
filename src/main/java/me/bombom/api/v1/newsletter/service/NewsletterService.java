@@ -26,6 +26,7 @@ import me.bombom.api.v1.newsletter.dto.NewsletterTranslationItem;
 import me.bombom.api.v1.newsletter.dto.NewsletterTranslationPatch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import me.bombom.api.v1.newsletter.domain.NewsletterVerification;
@@ -51,7 +52,7 @@ public class NewsletterService {
     private final NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
     private final CategoryRepository categoryRepository;
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public Long create(CreateNewsletterRequest request) {
         Category category = categoryRepository.findByName(request.category())
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
@@ -83,7 +84,7 @@ public class NewsletterService {
                         .addContext(ErrorContextKeys.OPERATION, "getNewsletter"));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public void update(Long id, UpdateNewsletterRequest request) {
         Newsletter newsletter = findNewsletter(id);
         NewsletterDetail newsletterDetail = findNewsletterDetail(newsletter.getDetailId());

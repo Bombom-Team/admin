@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
+import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.newsletter.domain.Category;
 import me.bombom.api.v1.newsletter.domain.Newsletter;
 import me.bombom.api.v1.newsletter.domain.NewsletterDetail;
@@ -61,6 +62,28 @@ class NewsletterServiceTest {
 
     @Autowired
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
+
+    @Test
+    void rejectsVerificationEmailUsedByAnotherNewsletter() throws Exception {
+        categoryRepository.save(NewsletterFixture.createCategory("테크"));
+        CreateNewsletterRequest first = new CreateNewsletterRequest(
+                "첫 번째", "설명", "image", "first@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of("verify@example.com"));
+        newsletterService.create(first);
+        CreateNewsletterRequest second = new CreateNewsletterRequest(
+                "두 번째", "설명", "image", "second@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+        Long id = newsletterService.create(second);
+        UpdateNewsletterRequest request = new ObjectMapper().readValue(
+                "{\"verificationEmails\":[\"VERIFY@example.com\"]}", UpdateNewsletterRequest.class);
+
+        assertThatThrownBy(() -> newsletterService.update(id, request))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+    }
 
     @Test
     @DisplayName("영어 번역을 함께 생성하고 PATCH에서 생략한 영어 설명을 유지한다.")
