@@ -7,4 +7,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long>, CustomMemberRepository {
+
+    boolean existsByIdAndRoleId(Long id, Long roleId);
 }

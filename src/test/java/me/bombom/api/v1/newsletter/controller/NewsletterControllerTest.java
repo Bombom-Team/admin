@@ -16,6 +16,7 @@ import me.bombom.api.v1.newsletter.service.NewsletterService;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,6 +42,18 @@ class NewsletterControllerTest extends ControllerTestSupport {
     protected NewsletterService newsletterService;
 
     @Test
+    void duplicateTranslationLanguageReturnsBadRequest() throws Exception {
+        String body = """
+                {"name":"value","description":"value","imageUrl":"value","email":"value","category":"value","mainPageUrl":"value","subscribeUrl":"value","issueCycle":"value","sender":"value",
+                 "translations":[{"language":"en","name":"First"},{"language":"en","name":"Second"}]}
+                """;
+        mockMvc.perform(post("/admin/api/v1/newsletters").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/admin/api/v1/newsletters/1").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("뉴스레터 생성 성공")
     void createNewsletter_success() throws Exception {
         // given
@@ -59,10 +72,10 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0
+                0, null, null
         );
 
-        doNothing().when(newsletterService).create(any(CreateNewsletterRequest.class));
+        doReturn(1L).when(newsletterService).create(any(CreateNewsletterRequest.class));
 
         // when & then
         mockMvc.perform(post("/admin/api/v1/newsletters")
@@ -91,7 +104,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0
+                0, null, null
         );
 
         doThrow(new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
@@ -203,7 +216,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 null,
                 null,
                 null,
-                null);
+                null, null, null);
 
         doNothing().when(newsletterService).update(1L, request);
 
