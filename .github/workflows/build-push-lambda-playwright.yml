@@ -5,7 +5,7 @@ on:
     paths:
       - 'src/main/resources/lambda-playwright/**'
     branches:
-      - server
+      - main
 
   workflow_dispatch: {}
 
