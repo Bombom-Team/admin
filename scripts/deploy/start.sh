@@ -11,7 +11,6 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose-admin.yml}"
 
 : "${DOCKER_IMAGE:?DOCKER_IMAGE is required}"
 : "${PERSONAL_ACCESS_TOKEN:?PERSONAL_ACCESS_TOKEN is required}"
-: "${MAIL_SERVER_INTERNAL_API_KEY:?MAIL_SERVER_INTERNAL_API_KEY is required}"
 
 get_parameter() {
   local name="$1"
@@ -55,7 +54,6 @@ install -m 600 /dev/null "$ENV_FILE"
   printf 'MYSQL_USER=%s\n' "$MYSQL_USER"
   printf 'MYSQL_PASSWORD=%s\n' "$MYSQL_PASSWORD"
   printf 'PERSONAL_ACCESS_TOKEN=%s\n' "$PERSONAL_ACCESS_TOKEN"
-  printf 'MAIL_SERVER_INTERNAL_API_KEY=%s\n' "$MAIL_SERVER_INTERNAL_API_KEY"
 } > "$ENV_FILE"
 
 docker compose \
