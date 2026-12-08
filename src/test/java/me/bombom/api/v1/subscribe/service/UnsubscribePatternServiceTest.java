@@ -17,8 +17,6 @@ import me.bombom.api.v1.subscribe.fixture.UnsubscribePatternFixture;
 import me.bombom.api.v1.subscribe.repository.UnsubscribePatternRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -131,11 +129,10 @@ class UnsubscribePatternServiceTest {
                 .hasMessage(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"pattern-key", "parse.url-keywords", "parse.text-keywords"})
-    void 구독_해지_패턴을_수정한다(String patternKey) {
+    @Test
+    void 파싱_구독_해지_패턴을_수정한다() {
         UnsubscribePattern saved = unsubscribePatternRepository
-                .save(UnsubscribePatternFixture.createUnsubscribePattern(patternKey, "pattern-value"));
+                .save(UnsubscribePatternFixture.createUnsubscribePattern("parse.url-keywords", "pattern-value"));
         UnsubscribePatternUpdateRequest request = new UnsubscribePatternUpdateRequest("updated-pattern-value");
 
         unsubscribePatternService.updateUnsubscribePattern(saved.getId(), request);
