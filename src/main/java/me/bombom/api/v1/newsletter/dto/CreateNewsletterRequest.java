@@ -37,6 +37,11 @@ public record CreateNewsletterRequest(
         @Valid List<@NotNull NewsletterTranslationItem> translations,
         List<@NotBlank @Email @Size(max = 60) String> verificationEmails
 ) {
+    public CreateNewsletterRequest {
+        if (email != null) {
+            email = email.strip();
+        }
+    }
 
     public NewsletterDetail toDetailEntity() {
         return NewsletterDetail.builder()

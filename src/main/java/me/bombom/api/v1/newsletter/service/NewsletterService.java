@@ -57,9 +57,7 @@ public class NewsletterService {
         Category category = categoryRepository.findByName(request.category())
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext("category", request.category()));
-        if (newsletterRepository.existsByEmailIgnoreCase(request.email())) {
-            throw new CIllegalArgumentException(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE).addContext("email", request.email());
-        }
+        validateSenderEmail(request.email(), null);
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 
         Newsletter newsletter = newsletterRepository.save(request.toNewsletterEntity(newsletterDetail.getId(), category.getId()));
@@ -92,6 +90,9 @@ public class NewsletterService {
         Newsletter newsletter = findNewsletter(id);
         NewsletterDetail newsletterDetail = findNewsletterDetail(newsletter.getDetailId());
 
+        if (request.email() != null && !request.email().equals(newsletter.getEmail())) {
+            validateSenderEmail(request.email(), id);
+        }
         updateVerificationEmails(newsletter, request.email(), request.verificationEmails());
         patchTranslations(id, request.translations());
         Long categoryId = resolveCategoryId(request.category());
@@ -139,6 +140,15 @@ public class NewsletterService {
         newsletterPreviousPolicyRepository.deleteByNewsletterId(id);
         newsletterRepository.delete(newsletter);
         newsletterDetailRepository.deleteById(newsletter.getDetailId());
+    }
+
+    private void validateSenderEmail(String email, Long excludedId) {
+        if (email == null || email.isBlank()) {
+            throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE).addContext("field", "email");
+        }
+        if (newsletterRepository.isSenderEmailInUse(email, excludedId)) {
+            throw new CIllegalArgumentException(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE).addContext("email", email);
+        }
     }
 
     private void updateVerificationEmails(Newsletter newsletter, String primaryEmail, List<String> verificationEmails) {

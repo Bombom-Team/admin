@@ -68,11 +68,12 @@ class NewsletterServiceTest {
     void rejectsDuplicateSenderEmailOnCreate() {
         categoryRepository.save(NewsletterFixture.createCategory("경제"));
         newsletterService.create(new CreateNewsletterRequest(
-                "CFO", "설명", "image", "editor@example.com", "경제",
+                "CFO", "설명", "image", "  editor@example.com ", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
                 NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        assertThat(newsletterRepository.findAll().getFirst().getEmail()).isEqualTo("editor@example.com");
         CreateNewsletterRequest duplicate = new CreateNewsletterRequest(
-                "CHO", "설명", "image", "EDITOR@example.com", "경제",
+                "CHO", "설명", "image", " EDITOR@example.com ", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
                 NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
 
@@ -82,6 +83,30 @@ class NewsletterServiceTest {
                 .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
         assertThat(newsletterRepository.count()).isOne();
         assertThat(newsletterDetailRepository.count()).isOne();
+    }
+
+    @Test
+    void rejectsUpdateToAnotherNewslettersSenderEmail() throws Exception {
+        categoryRepository.save(NewsletterFixture.createCategory("경제"));
+        newsletterService.create(new CreateNewsletterRequest(
+                "CFO", "설명", "image", "editor@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        Long id = newsletterService.create(new CreateNewsletterRequest(
+                "CHO", "설명", "image", "cho@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        ObjectMapper mapper = new ObjectMapper();
+        newsletterService.update(id, mapper.readValue(
+                "{\"email\":\" CHO@example.com \"}", UpdateNewsletterRequest.class));
+        UpdateNewsletterRequest duplicate = mapper.readValue(
+                "{\"email\":\" EDITOR@example.com \"}", UpdateNewsletterRequest.class);
+
+        assertThatThrownBy(() -> newsletterService.update(id, duplicate))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
+        assertThat(newsletterRepository.findById(id).orElseThrow().getEmail()).isEqualTo("CHO@example.com");
     }
 
     @Test
