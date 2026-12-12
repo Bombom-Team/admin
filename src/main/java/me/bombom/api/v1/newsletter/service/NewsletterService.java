@@ -58,7 +58,7 @@ public class NewsletterService {
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext("category", request.category()));
         if (newsletterRepository.existsByEmailIgnoreCase(request.email())) {
-            throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", request.email());
+            throw new CIllegalArgumentException(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE).addContext("email", request.email());
         }
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 

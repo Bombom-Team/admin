@@ -79,7 +79,7 @@ class NewsletterServiceTest {
         assertThatThrownBy(() -> newsletterService.create(duplicate))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
-                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
         assertThat(newsletterRepository.count()).isOne();
         assertThat(newsletterDetailRepository.count()).isOne();
     }
