@@ -14,7 +14,5 @@ public interface NewsletterRepository extends JpaRepository<Newsletter, Long>, C
             """)
     boolean isSenderEmailInUse(String email, Long excludedId);
 
-    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
-
     boolean existsByCategoryId(Long categoryId);
 }

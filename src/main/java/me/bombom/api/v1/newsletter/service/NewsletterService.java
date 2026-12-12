@@ -61,7 +61,7 @@ public class NewsletterService {
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 
         Newsletter newsletter = newsletterRepository.save(request.toNewsletterEntity(newsletterDetail.getId(), category.getId()));
-        updateVerificationEmails(newsletter, request.email(), request.verificationEmails());
+        updateVerificationEmails(newsletter, request.verificationEmails());
         saveTranslations(newsletter.getId(), request.translations());
         newsletterPreviousPolicyRepository.save(request.toNewsletterPreviousPolicy(newsletter.getId()));
         newsletterSubscriptionCountRepository.save(NewsletterSubscriptionCount.from(newsletter.getId()));
@@ -93,7 +93,7 @@ public class NewsletterService {
         if (request.email() != null && !request.email().equals(newsletter.getEmail())) {
             validateSenderEmail(request.email(), id);
         }
-        updateVerificationEmails(newsletter, request.email(), request.verificationEmails());
+        updateVerificationEmails(newsletter, request.verificationEmails());
         patchTranslations(id, request.translations());
         Long categoryId = resolveCategoryId(request.category());
 
@@ -146,16 +146,14 @@ public class NewsletterService {
         if (email == null || email.isBlank()) {
             throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE).addContext("field", "email");
         }
-        if (newsletterRepository.isSenderEmailInUse(email, excludedId)) {
+        if (newsletterRepository.isSenderEmailInUse(email, excludedId)
+                || verificationRepository.isVerificationEmailInUse(email, excludedId)) {
             throw new CIllegalArgumentException(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE).addContext("email", email);
         }
     }
 
-    private void updateVerificationEmails(Newsletter newsletter, String primaryEmail, List<String> verificationEmails) {
+    private void updateVerificationEmails(Newsletter newsletter, List<String> verificationEmails) {
         Long id = newsletter.getId();
-        if (primaryEmail != null && verificationRepository.existsByEmailIgnoreCaseAndNewsletterIdNot(primaryEmail, id)) {
-            throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", primaryEmail);
-        }
         if (verificationEmails == null) {
             return;
         }
@@ -165,10 +163,7 @@ public class NewsletterService {
                 .toList();
         verificationRepository.deleteByNewsletterId(id);
         for (String email : emails) {
-            if (verificationRepository.existsByEmailIgnoreCaseAndNewsletterIdNot(email, id)
-                    || newsletterRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
-                throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", email);
-            }
+            validateSenderEmail(email, id);
             verificationRepository.save(new NewsletterVerification(id, email));
         }
     }

@@ -34,6 +34,8 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -109,26 +111,29 @@ class NewsletterServiceTest {
         assertThat(newsletterRepository.findById(id).orElseThrow().getEmail()).isEqualTo("CHO@example.com");
     }
 
-    @Test
-    void rejectsVerificationEmailUsedByAnotherNewsletter() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"VERIFY@example.com", "FIRST@example.com"})
+    void rejectsVerificationEmailUsedByAnotherNewsletter(String email) throws Exception {
         categoryRepository.save(NewsletterFixture.createCategory("테크"));
         CreateNewsletterRequest first = new CreateNewsletterRequest(
                 "첫 번째", "설명", "image", "first@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of("verify@example.com"));
-        newsletterService.create(first);
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of(" verify@example.com "));
+        Long firstId = newsletterService.create(first);
+        // 이전에 앞뒤 공백과 함께 저장된 발신 주소를 재현한다.
+        newsletterRepository.findById(firstId).orElseThrow().update(null, null, null, " first@example.com ", null);
         CreateNewsletterRequest second = new CreateNewsletterRequest(
                 "두 번째", "설명", "image", "second@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
                 NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
         Long id = newsletterService.create(second);
         UpdateNewsletterRequest request = new ObjectMapper().readValue(
-                "{\"verificationEmails\":[\"VERIFY@example.com\"]}", UpdateNewsletterRequest.class);
+                "{\"verificationEmails\":[\"%s\"]}".formatted(email), UpdateNewsletterRequest.class);
 
         assertThatThrownBy(() -> newsletterService.update(id, request))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
-                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
     }
 
     @Test
