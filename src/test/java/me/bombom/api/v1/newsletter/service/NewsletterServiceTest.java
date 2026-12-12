@@ -64,6 +64,27 @@ class NewsletterServiceTest {
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
 
     @Test
+    @DisplayName("기존 발신 이메일과 대소문자만 다른 뉴스레터는 등록할 수 없다.")
+    void rejectsDuplicateSenderEmailOnCreate() {
+        categoryRepository.save(NewsletterFixture.createCategory("경제"));
+        newsletterService.create(new CreateNewsletterRequest(
+                "CFO", "설명", "image", "editor@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        CreateNewsletterRequest duplicate = new CreateNewsletterRequest(
+                "CHO", "설명", "image", "EDITOR@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+
+        assertThatThrownBy(() -> newsletterService.create(duplicate))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+        assertThat(newsletterRepository.count()).isOne();
+        assertThat(newsletterDetailRepository.count()).isOne();
+    }
+
+    @Test
     void rejectsVerificationEmailUsedByAnotherNewsletter() throws Exception {
         categoryRepository.save(NewsletterFixture.createCategory("테크"));
         CreateNewsletterRequest first = new CreateNewsletterRequest(

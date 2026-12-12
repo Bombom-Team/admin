@@ -57,6 +57,9 @@ public class NewsletterService {
         Category category = categoryRepository.findByName(request.category())
                 .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
                         .addContext("category", request.category()));
+        if (newsletterRepository.existsByEmailIgnoreCase(request.email())) {
+            throw new CIllegalArgumentException(ErrorDetail.DUPLICATE_EMAIL).addContext("email", request.email());
+        }
         NewsletterDetail newsletterDetail = newsletterDetailRepository.save(request.toDetailEntity());
 
         Newsletter newsletter = newsletterRepository.save(request.toNewsletterEntity(newsletterDetail.getId(), category.getId()));
