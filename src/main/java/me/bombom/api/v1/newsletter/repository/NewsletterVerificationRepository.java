@@ -10,9 +10,9 @@ public interface NewsletterVerificationRepository extends JpaRepository<Newslett
     List<NewsletterVerification> findAllByNewsletterIdOrderByEmail(Long newsletterId);
 
     @Query("""
-            select case when count(v) > 0 then true else false end from NewsletterVerification v
-            where lower(trim(v.email)) = lower(:email)
-              and (:excludedId is null or v.newsletterId <> :excludedId)
+            SELECT CASE WHEN COUNT(v) > 0 THEN TRUE ELSE FALSE END FROM NewsletterVerification v
+            WHERE LOWER(TRIM(v.email)) = LOWER(:email)
+              AND (:excludedId IS NULL OR v.newsletterId <> :excludedId)
             """)
     boolean isVerificationEmailInUse(String email, Long excludedId);
 

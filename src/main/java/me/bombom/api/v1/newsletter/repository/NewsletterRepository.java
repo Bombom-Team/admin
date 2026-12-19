@@ -8,9 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 public interface NewsletterRepository extends JpaRepository<Newsletter, Long>, CustomNewsletterRepository {
 
     @Query("""
-            select case when count(n) > 0 then true else false end from Newsletter n
-            where lower(trim(n.email)) = lower(:email)
-              and (:excludedId is null or n.id <> :excludedId)
+            SELECT CASE WHEN COUNT(n) > 0 THEN TRUE ELSE FALSE END FROM Newsletter n
+            WHERE LOWER(TRIM(n.email)) = LOWER(:email)
+              AND (:excludedId IS NULL OR n.id <> :excludedId)
             """)
     boolean isSenderEmailInUse(String email, Long excludedId);
 
