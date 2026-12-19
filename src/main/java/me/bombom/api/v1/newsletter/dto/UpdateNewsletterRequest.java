@@ -34,4 +34,9 @@ public record UpdateNewsletterRequest(
         @Valid List<@NotNull NewsletterTranslationPatch> translations,
         List<@NotBlank @Email @Size(max = 60) String> verificationEmails
 ) {
+    public UpdateNewsletterRequest {
+        if (email != null) {
+            email = email.strip();
+        }
+    }
 }

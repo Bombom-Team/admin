@@ -34,6 +34,8 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -64,25 +66,74 @@ class NewsletterServiceTest {
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
 
     @Test
-    void rejectsVerificationEmailUsedByAnotherNewsletter() throws Exception {
+    @DisplayName("기존 발신 이메일과 대소문자만 다른 뉴스레터는 등록할 수 없다.")
+    void rejectsDuplicateSenderEmailOnCreate() {
+        categoryRepository.save(NewsletterFixture.createCategory("경제"));
+        newsletterService.create(new CreateNewsletterRequest(
+                "CFO", "설명", "image", "  editor@example.com ", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        assertThat(newsletterRepository.findAll().getFirst().getEmail()).isEqualTo("editor@example.com");
+        CreateNewsletterRequest duplicate = new CreateNewsletterRequest(
+                "CHO", "설명", "image", " EDITOR@example.com ", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+
+        assertThatThrownBy(() -> newsletterService.create(duplicate))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
+        assertThat(newsletterRepository.count()).isOne();
+        assertThat(newsletterDetailRepository.count()).isOne();
+    }
+
+    @Test
+    void rejectsUpdateToAnotherNewslettersSenderEmail() throws Exception {
+        categoryRepository.save(NewsletterFixture.createCategory("경제"));
+        newsletterService.create(new CreateNewsletterRequest(
+                "CFO", "설명", "image", "editor@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        Long id = newsletterService.create(new CreateNewsletterRequest(
+                "CHO", "설명", "image", "cho@example.com", "경제",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+        ObjectMapper mapper = new ObjectMapper();
+        newsletterService.update(id, mapper.readValue(
+                "{\"email\":\" CHO@example.com \"}", UpdateNewsletterRequest.class));
+        UpdateNewsletterRequest duplicate = mapper.readValue(
+                "{\"email\":\" EDITOR@example.com \"}", UpdateNewsletterRequest.class);
+
+        assertThatThrownBy(() -> newsletterService.update(id, duplicate))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
+        assertThat(newsletterRepository.findById(id).orElseThrow().getEmail()).isEqualTo("CHO@example.com");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VERIFY@example.com", "FIRST@example.com"})
+    void rejectsVerificationEmailUsedByAnotherNewsletter(String email) throws Exception {
         categoryRepository.save(NewsletterFixture.createCategory("테크"));
         CreateNewsletterRequest first = new CreateNewsletterRequest(
                 "첫 번째", "설명", "image", "first@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of("verify@example.com"));
-        newsletterService.create(first);
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of(" verify@example.com "));
+        Long firstId = newsletterService.create(first);
+        // 이전에 앞뒤 공백과 함께 저장된 발신 주소를 재현한다.
+        newsletterRepository.findById(firstId).orElseThrow().update(null, null, null, " first@example.com ", null);
         CreateNewsletterRequest second = new CreateNewsletterRequest(
                 "두 번째", "설명", "image", "second@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
                 NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
         Long id = newsletterService.create(second);
         UpdateNewsletterRequest request = new ObjectMapper().readValue(
-                "{\"verificationEmails\":[\"VERIFY@example.com\"]}", UpdateNewsletterRequest.class);
+                "{\"verificationEmails\":[\"%s\"]}".formatted(email), UpdateNewsletterRequest.class);
 
         assertThatThrownBy(() -> newsletterService.update(id, request))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
-                .isEqualTo(ErrorDetail.DUPLICATE_EMAIL);
+                .isEqualTo(ErrorDetail.NEWSLETTER_SENDER_EMAIL_IN_USE);
     }
 
     @Test
