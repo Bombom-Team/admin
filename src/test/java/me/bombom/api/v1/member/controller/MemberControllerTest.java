@@ -8,6 +8,7 @@ import me.bombom.api.v1.member.dto.MyInfoResponse;
 import me.bombom.api.v1.member.dto.UpdateRoleRequest;
 import me.bombom.api.v1.member.enums.Gender;
 import me.bombom.api.v1.member.service.MemberService;
+import me.bombom.api.v1.permission.domain.AdminPermissionType;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -105,7 +106,8 @@ class MemberControllerTest {
         void 로그인한_어드민_정보_조회() throws Exception {
                 // given
                 given(memberService.getMyInfo(argThat(member -> member.getId().equals(1L))))
-                                .willReturn(new MyInfoResponse(1L, "local-admin", "local@bombom.me"));
+                                .willReturn(new MyInfoResponse(1L, "local-admin", "local@bombom.me",
+                                                List.of(AdminPermissionType.INQUIRY_SUPER_PERMISSION)));
 
                 // when, then
                 mockMvc.perform(get("/admin/api/v1/members/me"))
@@ -113,6 +115,7 @@ class MemberControllerTest {
                                 .andExpect(jsonPath("$.id").value(1L))
                                 .andExpect(jsonPath("$.nickname").value("local-admin"))
                                 .andExpect(jsonPath("$.email").value("local@bombom.me"))
+                                .andExpect(jsonPath("$.permissions[0]").value("INQUIRY_SUPER_PERMISSION"))
                                 .andExpect(jsonPath("$.role").doesNotExist());
         }
 
