@@ -123,7 +123,7 @@ public class InquiryRoomService {
 
     // 지운 메시지에 달려 있던 이미지 URL을 반환한다. S3 객체는 커밋 이후 이벤트에서 처리한다
     private List<String> deleteMessagesAndGetRelatedImages(Long roomId) {
-        List<Long> messageIds = inquiryMessageRepository.findAllIdsIncludingDeletedByRoomId(roomId);
+        List<Long> messageIds = inquiryMessageRepository.findAllIdsIncludingDeletedByRoomIdForUpdate(roomId);
         if (messageIds.isEmpty()) {
             return List.of();
         }
