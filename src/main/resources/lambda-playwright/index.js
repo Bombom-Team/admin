@@ -79,10 +79,10 @@ exports.handler = async (event) => {
     return runAttempt(options, false);
 };
 
-function isBreakfastPreferencesUrl(url) {
+function isBreakfastSettingsUrl(url) {
     const target = new URL(url);
     return target.origin === 'https://aibreakfast.beehiiv.com'
-        && /^\/subscribe\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/preferences\/?$/i.test(target.pathname);
+        && /^\/subscribe\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/(?:preferences|manage)\/?$/i.test(target.pathname);
 }
 
 async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationRetry) {
@@ -189,7 +189,7 @@ async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationR
             return { success: false, statusCode: response.status(), message: '해지 페이지가 존재하지 않거나 만료되었습니다.' };
         }
 
-        if (isBreakfastPreferencesUrl(page.url())) {
+        if (isBreakfastSettingsUrl(page.url())) {
             const label = 'Unsubscribe from all communications';
             const successText = /you['’]ve been fully unsubscribed\./i;
             const toast = page.getByText(successText).filter({ visible: true });
@@ -302,7 +302,7 @@ async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationR
         });
         const navigationTargetLost = reason === 'TARGET_CLOSED' || lifecycle.pageCrashed
             || page?.isClosed() || browser?.isConnected() === false;
-        if (allowNavigationRetry && stage === 'navigate' && navigationTargetLost && isBreakfastPreferencesUrl(url)) {
+        if (allowNavigationRetry && stage === 'navigate' && navigationTargetLost && isBreakfastSettingsUrl(url)) {
             return null;
         }
         return {
