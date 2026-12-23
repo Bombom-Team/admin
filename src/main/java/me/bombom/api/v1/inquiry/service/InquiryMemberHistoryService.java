@@ -2,6 +2,7 @@ package me.bombom.api.v1.inquiry.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +77,7 @@ public class InquiryMemberHistoryService {
                         .toList(),
                 previousRooms.stream()
                         .map(previousRoom -> HistoryInquiryResponse.of(
-                                previousRoom, categoryNames.get(previousRoom.getCategoryId())))
+                                previousRoom, getCategoryName(categoryNames, previousRoom.getCategoryId())))
                         .toList());
     }
 
@@ -98,6 +99,7 @@ public class InquiryMemberHistoryService {
     private Map<Long, String> findCategoryNames(List<InquiryRoom> rooms) {
         List<Long> categoryIds = rooms.stream()
                 .map(InquiryRoom::getCategoryId)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (categoryIds.isEmpty()) {
@@ -106,6 +108,14 @@ public class InquiryMemberHistoryService {
         return inquiryCategoryRepository.findAllById(categoryIds)
                 .stream()
                 .collect(Collectors.toMap(InquiryCategory::getId, InquiryCategory::getName));
+    }
+
+    // 카테고리가 없는 방은 이름 없이 응답한다
+    private String getCategoryName(Map<Long, String> categoryNames, Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        return categoryNames.get(categoryId);
     }
 
     private InquiryRoom getRoomById(Long roomId) {

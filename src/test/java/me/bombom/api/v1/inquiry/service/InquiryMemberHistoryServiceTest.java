@@ -160,6 +160,41 @@ class InquiryMemberHistoryServiceTest {
     }
 
     @Test
+    void 카테고리가_없는_이전_문의는_카테고리_이름이_null이다() {
+        // given
+        Member member = memberRepository.save(MemberFixture.createMember("봄봄"));
+        InquiryRoom uncategorized = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(member.getId(), null));
+        InquiryRoom categorized = saveRoom(member.getId(), 1);
+        InquiryRoom current = saveRoom(member.getId(), 2);
+
+        // when
+        InquiryMemberHistoryResponse response = inquiryMemberHistoryService.getMemberHistory(current.getId());
+
+        // then
+        assertThat(response.previousInquiries())
+                .extracting(HistoryInquiryResponse::roomId, HistoryInquiryResponse::categoryName)
+                .containsExactlyInAnyOrder(
+                        tuple(uncategorized.getId(), null),
+                        tuple(categorized.getId(), "뉴스레터"));
+    }
+
+    @Test
+    void 이전_문의가_모두_카테고리가_없으면_카테고리를_조회하지_않고_이름은_null이다() {
+        // given
+        Member member = memberRepository.save(MemberFixture.createMember("봄봄"));
+        inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(member.getId(), null));
+        InquiryRoom current = saveRoom(member.getId(), 1);
+
+        // when
+        InquiryMemberHistoryResponse response = inquiryMemberHistoryService.getMemberHistory(current.getId());
+
+        // then
+        assertThat(response.previousInquiries())
+                .extracting(HistoryInquiryResponse::categoryName)
+                .containsExactly((String) null);
+    }
+
+    @Test
     void 비회원_방이면_회원_정보는_null이고_나머지는_빈_배열이다() {
         // given
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createGuestRoom("guest-1", category.getId()));
