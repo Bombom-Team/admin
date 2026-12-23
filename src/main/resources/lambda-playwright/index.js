@@ -203,7 +203,9 @@ async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationR
             await initial.click({ timeout: RENDER_WAIT_TIMEOUT_MS });
 
             stage = 'confirm-unsubscribe';
-            const dialog = page.getByRole('dialog').filter({ hasText: 'Account actions' });
+            const dialog = page.locator('form').filter({
+                has: page.getByRole('heading', { name: 'Account actions', exact: true }),
+            });
             await dialog.getByRole('button', { name: label, exact: true }).click({ timeout: RENDER_WAIT_TIMEOUT_MS });
             console.log('[CONFIRM] AI Breakfast 해지 확인 버튼을 눌렀습니다.');
 
