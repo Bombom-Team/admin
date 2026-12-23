@@ -127,7 +127,8 @@ public class InquiryRoomService {
         if (messageIds.isEmpty()) {
             return List.of();
         }
-        List<String> imageUrls = inquiryMessageImageRepository.findAllByMessageIdIn(messageIds)
+        // 일반 조회는 앞선 권한 확인 때 고정된 스냅샷을 읽어, 그 사이 커밋된 이미지를 놓친다. 메시지 id처럼 잠금 읽기로 최신 행을 읽는다
+        List<String> imageUrls = inquiryMessageImageRepository.findAllByMessageIdInForUpdate(messageIds)
                 .stream()
                 .map(InquiryMessageImage::getImageUrl)
                 .toList();
