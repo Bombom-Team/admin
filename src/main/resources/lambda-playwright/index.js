@@ -71,7 +71,31 @@ exports.handler = async (event) => {
         success: regex.success.source,
     });
 
+    const options = { url, regex, startTime, logMemory };
+    const firstResult = await runAttempt(options, true);
+    if (firstResult) return firstResult;
+
+    console.warn('[NAVIGATION RETRY] 새 브라우저로 설정 페이지 접속을 한 번 재시도합니다.');
+    return runAttempt(options, false);
+};
+
+function isBreakfastPreferencesUrl(url) {
+    const target = new URL(url);
+    return target.origin === 'https://aibreakfast.beehiiv.com'
+        && /^\/subscribe\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/preferences\/?$/i.test(target.pathname);
+}
+
+async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationRetry) {
     let browser = null;
+    let page = null;
+    let stage = 'launch';
+    let cleaningUp = false;
+    const lifecycle = { pageCrashed: false, pageClosed: false, contextClosed: false, browserDisconnected: false };
+    const recordEvent = (event) => {
+        if (cleaningUp) return;
+        lifecycle[event] = true;
+        console.warn('[BROWSER EVENT]', { event, stage, elapsedMs: Date.now() - startTime });
+    };
     try {
         console.log('🌐 [STEP 1] 브라우저 실행 준비 중...');
 
@@ -84,6 +108,8 @@ exports.handler = async (event) => {
         console.log('✅ [STEP 1] 브라우저 실행 완료');
         logMemory('BrowserUp');
 
+        browser.on('disconnected', () => recordEvent('browserDisconnected'));
+        stage = 'create-context';
         const context = await browser.newContext({
             userAgent: USER_AGENT,
             viewport: { width: 1280, height: 720 },
@@ -95,6 +121,7 @@ exports.handler = async (event) => {
             timezoneId: 'Asia/Seoul',
         });
 
+        context.on('close', () => recordEvent('contextClosed'));
         await context.route('**/*', async (route) => {
             try {
                 const type = route.request().resourceType();
@@ -110,7 +137,10 @@ exports.handler = async (event) => {
             }
         });
 
-        const page = await context.newPage();
+        stage = 'create-page';
+        page = await context.newPage();
+        page.on('crash', () => recordEvent('pageCrashed'));
+        page.on('close', () => recordEvent('pageClosed'));
 
         let clicked = false;
         let confirmedResult;
@@ -150,6 +180,7 @@ exports.handler = async (event) => {
             }
         });
 
+        stage = 'navigate';
         const response = await page.goto(url, {
             waitUntil: 'domcontentloaded',
             timeout: NAVIGATION_TIMEOUT_MS,
@@ -158,6 +189,7 @@ exports.handler = async (event) => {
             return { success: false, statusCode: response.status(), message: '해지 페이지가 존재하지 않거나 만료되었습니다.' };
         }
 
+        stage = 'find-unsubscribe';
         const selector = 'button, a, [role="button"], input[type="button"], input[type="submit"]';
         let deadline = Date.now() + RENDER_WAIT_TIMEOUT_MS;
         while (true) {
@@ -212,6 +244,7 @@ exports.handler = async (event) => {
                 if (confirmedResult) return confirmedResult;
                 if (finalCheck) break;
                 if (button && !buttonFrame.isDetached()) {
+                    stage = 'click-unsubscribe';
                     clicked = true;
                     try {
                         await button.click({ timeout: Math.max(1, deadline - Date.now()) });
@@ -219,6 +252,7 @@ exports.handler = async (event) => {
                         if (!buttonFrame.isDetached() && !/not attached to the DOM/i.test(error.message)) throw error;
                         // 클릭 도중 대상이 사라지면 중복 클릭 없이 결과 화면을 확인한다.
                     }
+                    stage = 'verify-unsubscribe';
                     deadline = Date.now() + UNSUBSCRIBE_TIMEOUT_MS;
                 }
             } finally {
@@ -233,13 +267,28 @@ exports.handler = async (event) => {
             message: clicked ? '클릭 후 해지 완료를 확인하지 못했습니다.' : '해지 가능한 화면을 확인하지 못했습니다.',
         };
     } catch (error) {
-        console.error('💥 [CRITICAL] 람다 내부 예외 발생:', error);
+        // Playwright 오류 원문과 호출 스택에는 개인 구독 URL이 포함될 수 있다.
+        const detail = String(error?.message ?? '');
+        const reason = detail.includes('Target page, context or browser has been closed')
+            ? 'TARGET_CLOSED'
+            : error?.name === 'TimeoutError' ? 'TIMEOUT' : detail.match(/net::ERR_[A-Z_]+/)?.[0] ?? 'RUNTIME_ERROR';
+        console.error('[CRITICAL]', {
+            stage, reason, ...lifecycle,
+            pageIsClosed: page?.isClosed() ?? null,
+            browserIsConnected: browser?.isConnected() ?? null,
+        });
+        const navigationTargetLost = reason === 'TARGET_CLOSED' || lifecycle.pageCrashed
+            || page?.isClosed() || browser?.isConnected() === false;
+        if (allowNavigationRetry && stage === 'navigate' && navigationTargetLost && isBreakfastPreferencesUrl(url)) {
+            return null;
+        }
         return {
             success: false,
             statusCode: 500,
-            message: `람다 런타임 오류: ${error.message}`,
+            message: `람다 런타임 오류 (${stage}, ${reason})`,
         };
     } finally {
+        cleaningUp = true;
         const duration = Date.now() - startTime;
         console.log(`🏁 [FINISH] 실행 종료 (소요 시간: ${duration}ms)`);
         logMemory('Finished');
@@ -248,4 +297,4 @@ exports.handler = async (event) => {
             await browser.close().catch(() => {});
         }
     }
-};
+}
