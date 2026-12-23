@@ -42,7 +42,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 class SecurityConfigTest {
 
-    private static final String PROD_ORIGIN_PROPERTY = "cors.allowed-origin-patterns=https://admin.bombom.news";
+    private static final String ALLOWED_ORIGIN_PROPERTY = "cors.allowed-origin-patterns=https://admin.example.com";
 
     @ParameterizedTest
     @ValueSource(strings = {"local", "prod,admin"})
@@ -105,26 +105,26 @@ class SecurityConfigTest {
     @ValueSource(strings = {"DELETE", "PUT", "PATCH", "GET"})
     void 설정한_Origin의_사전_요청은_허용한다(String method) throws Exception {
         // given
-        try (var context = createContext("prod,admin", PROD_ORIGIN_PROPERTY)) {
+        try (var context = createContext("prod,admin", ALLOWED_ORIGIN_PROPERTY)) {
             MockMvc mockMvc = createMockMvc(context);
 
             // when
-            var response = mockMvc.perform(preflight("https://admin.bombom.news", method))
+            var response = mockMvc.perform(preflight("https://admin.example.com", method))
                     .andReturn()
                     .getResponse();
 
             // then
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://admin.bombom.news");
+            assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://admin.example.com");
             assertThat(response.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://evil.example", "https://www.bombom.news", "http://localhost:3000"})
+    @ValueSource(strings = {"https://evil.example", "https://other.example.com", "http://localhost:3000"})
     void 허용하지_않은_Origin의_사전_요청은_거절한다(String origin) throws Exception {
         // given
-        try (var context = createContext("prod,admin", PROD_ORIGIN_PROPERTY)) {
+        try (var context = createContext("prod,admin", ALLOWED_ORIGIN_PROPERTY)) {
             MockMvc mockMvc = createMockMvc(context);
 
             // when
@@ -145,7 +145,7 @@ class SecurityConfigTest {
             MockMvc mockMvc = createMockMvc(context);
 
             // when
-            var response = mockMvc.perform(preflight("https://admin.bombom.news", "DELETE"))
+            var response = mockMvc.perform(preflight("https://admin.example.com", "DELETE"))
                     .andReturn()
                     .getResponse();
 
