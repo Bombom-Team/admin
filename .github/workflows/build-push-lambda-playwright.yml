@@ -3,6 +3,7 @@ name: Build & Push lambda-playwright to ECR
 on:
   push:
     paths:
+      - '.github/workflows/build-push-lambda-playwright.yml'
       - 'src/main/resources/lambda-playwright/**'
     branches:
       - main
@@ -33,15 +34,13 @@ jobs:
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build Docker image
+      - name: Build and push Lambda image
         run: |
-          REPO_URI=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}
-          docker build \
-            -t ${ECR_REPOSITORY}:${IMAGE_TAG} \
-            src/main/resources/lambda-playwright
-          docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} ${REPO_URI}:${IMAGE_TAG}
-
-      - name: Push Docker image
-        run: |
-          REPO_URI=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}
-          docker push ${REPO_URI}:${IMAGE_TAG}
+          IMAGE_URI=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --tag "${IMAGE_URI}" --push src/main/resources/lambda-playwright
+          docker buildx imagetools inspect --raw "${IMAGE_URI}" | jq -e '
+            (.mediaType == "application/vnd.docker.distribution.manifest.v2+json"
+             or .mediaType == "application/vnd.oci.image.manifest.v1+json")
+            and (.layers | length > 0)'
+          docker buildx imagetools inspect "${IMAGE_URI}"
