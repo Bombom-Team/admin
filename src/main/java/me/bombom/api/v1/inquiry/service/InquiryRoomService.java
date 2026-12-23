@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -135,7 +136,19 @@ public class InquiryRoomService {
         inquiryMessageArrivalNotificationRepository.deleteAllByMessageIdIn(messageIds);
         inquiryMessageImageRepository.deleteAllByMessageIdIn(messageIds);
         inquiryMessageRepository.deleteAllIncludingDeletedByRoomId(roomId);
-        return imageUrls;
+        return excludeImagesReferencedByOtherRooms(imageUrls);
+    }
+
+    // 같은 이미지 URL을 다른 방의 메시지가 아직 쓰고 있으면, 그 S3 객체에는 삭제 태그를 붙이지 않는다
+    private List<String> excludeImagesReferencedByOtherRooms(List<String> imageUrls) {
+        if (imageUrls.isEmpty()) {
+            return imageUrls;
+        }
+        Set<String> stillReferenced = new HashSet<>(inquiryMessageImageRepository.findReferencedImageUrls(imageUrls));
+        return imageUrls.stream()
+                .distinct()
+                .filter(Predicate.not(stillReferenced::contains))
+                .toList();
     }
 
     private void publishRoomDeletedEvent(Long roomId, List<String> imageUrls) {

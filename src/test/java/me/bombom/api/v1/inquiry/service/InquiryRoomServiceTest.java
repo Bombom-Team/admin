@@ -477,6 +477,51 @@ class InquiryRoomServiceTest {
     }
 
     @Test
+    void 다른_채팅방이_함께_쓰는_이미지는_삭제_태그_대상에서_뺀다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom otherRoom = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
+        InquiryMessage otherMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(otherRoom.getId(), admin.getId(), "다른 방 답변"));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(otherMessage.getId(), "https://s3/inquiry/shared.png", 0));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/shared.png", 0));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/own.png", 1));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class))
+                .singleElement()
+                .satisfies(event -> assertThat(event.imageUrls()).containsExactly("https://s3/inquiry/own.png"));
+    }
+
+    @Test
+    void 모든_이미지를_다른_채팅방이_함께_쓰면_이벤트를_발행하지_않는다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom otherRoom = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
+        InquiryMessage otherMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(otherRoom.getId(), admin.getId(), "다른 방 답변"));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(otherMessage.getId(), "https://s3/inquiry/shared.png", 0));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/shared.png", 0));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class)).isEmpty();
+    }
+
+    @Test
     void 이미지가_없는_채팅방을_삭제하면_이벤트를_발행하지_않는다() {
         // given
         Member admin = saveSuperAdmin();

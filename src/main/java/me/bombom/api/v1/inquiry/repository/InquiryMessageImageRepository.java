@@ -19,6 +19,9 @@ public interface InquiryMessageImageRepository extends JpaRepository<InquiryMess
 
     void deleteByMessageId(Long messageId);
 
+    @Query("SELECT DISTINCT i.imageUrl FROM InquiryMessageImage i WHERE i.imageUrl IN :imageUrls")
+    List<String> findReferencedImageUrls(@Param("imageUrls") List<String> imageUrls);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM InquiryMessageImage i WHERE i.messageId IN :messageIds")
     void deleteAllByMessageIdIn(@Param("messageIds") List<Long> messageIds);
