@@ -59,7 +59,7 @@ exports.handler = async (event) => {
         ),
         alreadyUnsubscribed: new RegExp(
             patterns?.alreadyUnsubscribed ||
-            'already.?unsubscribed|not.?subscribed|no.?longer|이미.?구독.?취소|이미.?취소|이미.?수신.?거부|구독.?취소.?되었습니다|해지.?되었습니다|메일러가.?없어요',
+            'already.?unsubscribed|not.?subscribed|no.?longer.?subscribed|이미.?구독.?취소|이미.?취소|이미.?수신.?거부|구독.?취소.?되었습니다|해지.?되었습니다|메일러가.?없어요',
             'i',
         ),
         error: new RegExp(patterns?.error || 'error|failed|실패|오류', 'i'),
@@ -187,6 +187,29 @@ async function runAttempt({ url, regex, startTime, logMemory }, allowNavigationR
         });
         if ([404, 410].includes(response?.status())) {
             return { success: false, statusCode: response.status(), message: '해지 페이지가 존재하지 않거나 만료되었습니다.' };
+        }
+
+        if (isBreakfastPreferencesUrl(page.url())) {
+            const label = 'Unsubscribe from all communications';
+            const successText = /you['’]ve been fully unsubscribed\./i;
+            const toast = page.getByText(successText).filter({ visible: true });
+            const initial = page.getByRole('button', { name: label, exact: true });
+            const already = page.getByText(regex.alreadyUnsubscribed).filter({ visible: true });
+            await initial.or(already).first().waitFor({ timeout: RENDER_WAIT_TIMEOUT_MS });
+            if (!await initial.isVisible() && await already.first().isVisible()) {
+                return completed('ALREADY_UNSUBSCRIBED', '이미 해지된 상태 문구');
+            }
+            stage = 'click-unsubscribe';
+            await initial.click({ timeout: RENDER_WAIT_TIMEOUT_MS });
+
+            stage = 'confirm-unsubscribe';
+            const dialog = page.getByRole('dialog').filter({ hasText: 'Account actions' });
+            await dialog.getByRole('button', { name: label, exact: true }).click({ timeout: RENDER_WAIT_TIMEOUT_MS });
+            console.log('[CONFIRM] AI Breakfast 해지 확인 버튼을 눌렀습니다.');
+
+            stage = 'verify-unsubscribe';
+            await toast.first().waitFor({ state: 'visible', timeout: UNSUBSCRIBE_TIMEOUT_MS });
+            return completed('SCREEN_TEXT_MATCH', "You've been fully unsubscribed.");
         }
 
         stage = 'find-unsubscribe';
