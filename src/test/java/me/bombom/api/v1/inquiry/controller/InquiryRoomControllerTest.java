@@ -2,6 +2,7 @@ package me.bombom.api.v1.inquiry.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDateTime;
 import java.util.List;
 import me.bombom.api.v1.common.support.ControllerTestSupport;
+import me.bombom.api.v1.common.support.LoginAdminTestConfig;
 import me.bombom.api.v1.inquiry.domain.InquirerType;
 import me.bombom.api.v1.inquiry.domain.InquiryStatus;
 import me.bombom.api.v1.inquiry.dto.request.AssignInquiryRoomRequest;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +40,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @WebMvcTest(controllers = InquiryRoomController.class)
+@Import(LoginAdminTestConfig.class)
 class InquiryRoomControllerTest extends ControllerTestSupport {
 
     @MockitoBean
@@ -192,5 +196,15 @@ class InquiryRoomControllerTest extends ControllerTestSupport {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(inquiryRoomService);
+    }
+
+    @Test
+    void 채팅방을_삭제하면_204를_반환한다() throws Exception {
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/inquiries/rooms/1"))
+                .andExpect(status().isNoContent());
+        verify(inquiryRoomService).deleteRoom(
+                argThat(admin -> admin.getId().equals(LoginAdminTestConfig.LOGIN_ADMIN_ID)),
+                eq(1L));
     }
 }

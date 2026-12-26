@@ -14,6 +14,7 @@ import me.bombom.api.v1.inquiry.dto.request.UpdateInquiryRoomCategoryRequest;
 import me.bombom.api.v1.inquiry.dto.request.UpdateInquiryRoomStatusRequest;
 import me.bombom.api.v1.inquiry.dto.response.InquiryRoomDetailResponse;
 import me.bombom.api.v1.inquiry.dto.response.InquiryRoomResponse;
+import me.bombom.api.v1.member.domain.Member;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -85,4 +86,18 @@ public interface InquiryRoomControllerApi {
     void changeCategory(
             @Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId,
             @Valid @RequestBody UpdateInquiryRoomCategoryRequest request);
+
+    @Operation(
+            summary = "문의 채팅방 삭제",
+            description = "INQUIRY_SUPER_PERMISSION 권한을 가진 어드민만 삭제할 수 있습니다. "
+                    + "방과 메시지, 메시지 이미지, 메시지 도착 알림을 함께 삭제합니다. "
+                    + "이미지 S3 객체는 삭제 태그만 붙이고, 실제 삭제는 S3 Lifecycle 규칙이 처리합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "삭제 성공"),
+            @ApiResponse(responseCode = "403", description = "INQUIRY_SUPER_PERMISSION 권한 없음", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 채팅방", content = @Content)
+    })
+    void deleteRoom(
+            @Parameter(hidden = true) Member admin,
+            @Parameter(description = "채팅방 ID") @PathVariable @Positive Long roomId);
 }

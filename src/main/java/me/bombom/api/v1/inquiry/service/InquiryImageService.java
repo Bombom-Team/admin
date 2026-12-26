@@ -1,6 +1,8 @@
 package me.bombom.api.v1.inquiry.service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -20,6 +22,10 @@ public class InquiryImageService {
 
     private static final int MAX_IMAGE_COUNT = 4;
     private static final String IMAGE_PREFIX = "inquiry";
+    private static final String OBJECT_KEY_START = "/" + IMAGE_PREFIX + "/";
+    private static final String STATUS_TAG_NAME = "status";
+    // S3 Lifecycle 규칙이 이 태그 값으로 만료 대상을 고른다. 값을 바꾸면 Lifecycle 규칙도 함께 바꿔야 한다(대소문자 구분)
+    private static final String DELETED_STATUS = "DELETED";
 
     private final S3FileService s3FileService;
 
@@ -40,6 +46,29 @@ public class InquiryImageService {
 
         log.info("[Inquiry] 이미지 업로드 완료: {}장", imageUrls.size());
         return InquiryImageUploadResponse.from(imageUrls);
+    }
+
+    // 이미지 하나의 태그 처리가 실패해도 나머지 이미지는 계속 처리한다
+    public void markImagesDeleted(List<String> imageUrls) {
+        for (String imageUrl : imageUrls) {
+            try {
+                markImageDeleted(imageUrl);
+            } catch (RuntimeException e) {
+                log.warn("[Inquiry] 이미지 삭제 태그 처리 실패: imageUrl={}", imageUrl, e);
+            }
+        }
+    }
+
+    private void markImageDeleted(String imageUrl) {
+        int keyStart = imageUrl.indexOf(OBJECT_KEY_START);
+        if (keyStart < 0) {
+            log.warn("[Inquiry] 이미지 URL에서 S3 경로(/inquiry/)를 찾지 못해 삭제 태그를 붙이지 않음: imageUrl={}", imageUrl);
+            return;
+        }
+        String objectKey = imageUrl.substring(keyStart + 1);
+        Map<String, String> tags = new HashMap<>(s3FileService.getTags(inquiryBucketName, objectKey));
+        tags.put(STATUS_TAG_NAME, DELETED_STATUS);
+        s3FileService.putTags(inquiryBucketName, objectKey, tags);
     }
 
     private String uploadImage(MultipartFile image) {

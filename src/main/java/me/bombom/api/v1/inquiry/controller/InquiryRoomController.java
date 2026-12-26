@@ -3,6 +3,7 @@ package me.bombom.api.v1.inquiry.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.common.resolver.LoginMember;
 import me.bombom.api.v1.inquiry.dto.request.AssignInquiryRoomRequest;
 import me.bombom.api.v1.inquiry.dto.request.GetInquiryRoomsRequest;
 import me.bombom.api.v1.inquiry.dto.request.UpdateInquiryRoomCategoryRequest;
@@ -10,9 +11,11 @@ import me.bombom.api.v1.inquiry.dto.request.UpdateInquiryRoomStatusRequest;
 import me.bombom.api.v1.inquiry.dto.response.InquiryRoomDetailResponse;
 import me.bombom.api.v1.inquiry.dto.response.InquiryRoomResponse;
 import me.bombom.api.v1.inquiry.service.InquiryRoomService;
+import me.bombom.api.v1.member.domain.Member;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Validated
@@ -76,5 +80,14 @@ public class InquiryRoomController implements InquiryRoomControllerApi {
             @PathVariable @Positive Long roomId,
             @Valid @RequestBody UpdateInquiryRoomCategoryRequest request) {
         inquiryRoomService.changeCategory(roomId, request);
+    }
+
+    @Override
+    @DeleteMapping("/{roomId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteRoom(
+            @LoginMember Member admin,
+            @PathVariable @Positive Long roomId) {
+        inquiryRoomService.deleteRoom(admin, roomId);
     }
 }
