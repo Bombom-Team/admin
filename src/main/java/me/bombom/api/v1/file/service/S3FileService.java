@@ -5,10 +5,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.bombom.api.v1.common.exception.CServerErrorException;
@@ -20,6 +23,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.Tag;
 
 @Slf4j
 @Service
@@ -29,8 +36,10 @@ public class S3FileService {
     private static final int MAX_WIDTH = 1000;
     private static final int MAX_HEIGHT = 1000;
     private static final double OUTPUT_QUALITY = 0.8;
+    private static final Duration TAGGING_API_CALL_TIMEOUT = Duration.ofSeconds(3);
 
     private final S3Template s3Template;
+    private final S3Client s3Client;
 
     @Value("${spring.cloud.aws.s3.challenge-bucket}")
     private String challengeBucketName;
@@ -129,6 +138,45 @@ public class S3FileService {
             throw new CServerErrorException(ErrorDetail.EXTERNAL_API_ERROR)
                     .addContext(ErrorContextKeys.OPERATION, "s3ChallengeUpload");
         }
+    }
+
+    public Map<String, String> getTags(String bucketName, String objectKey) {
+        try {
+            return s3Client.getObjectTagging(request -> request.bucket(bucketName)
+                            .key(objectKey)
+                            .overrideConfiguration(this::applyTaggingTimeout))
+                    .tagSet()
+                    .stream()
+                    .collect(Collectors.toMap(Tag::key, Tag::value));
+        } catch (SdkException e) {
+            throw new CServerErrorException(ErrorDetail.EXTERNAL_API_ERROR)
+                    .addContext(ErrorContextKeys.OPERATION, "s3GetObjectTagging")
+                    .addContext("bucketName", bucketName)
+                    .addContext("objectKey", objectKey);
+        }
+    }
+
+    // PutObjectTagging은 기존 태그 전체를 덮어쓰므로, 유지할 태그까지 모두 담아서 넘겨야 한다
+    public void putTags(String bucketName, String objectKey, Map<String, String> tags) {
+        List<Tag> tagSet = tags.entrySet()
+                .stream()
+                .map(tag -> Tag.builder().key(tag.getKey()).value(tag.getValue()).build())
+                .toList();
+        try {
+            s3Client.putObjectTagging(request -> request.bucket(bucketName)
+                    .key(objectKey)
+                    .tagging(tagging -> tagging.tagSet(tagSet))
+                    .overrideConfiguration(this::applyTaggingTimeout));
+        } catch (SdkException e) {
+            throw new CServerErrorException(ErrorDetail.EXTERNAL_API_ERROR)
+                    .addContext(ErrorContextKeys.OPERATION, "s3PutObjectTagging")
+                    .addContext("bucketName", bucketName)
+                    .addContext("objectKey", objectKey);
+        }
+    }
+
+    private void applyTaggingTimeout(AwsRequestOverrideConfiguration.Builder configuration) {
+        configuration.apiCallTimeout(TAGGING_API_CALL_TIMEOUT);
     }
 
     private String getFileUrl(String targetBucketName, String objectKey, String publicDomain) {

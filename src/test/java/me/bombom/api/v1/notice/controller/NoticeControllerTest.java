@@ -47,6 +47,17 @@ class NoticeControllerTest extends ControllerTestSupport {
         private NoticeImageService noticeImageService;
 
         @Test
+        void duplicateTranslationLanguageReturnsBadRequest() throws Exception {
+                String body = """
+                        {"translations":[{"language":"en","title":"First"},{"language":"en","title":"Second"}]}
+                        """;
+                mockMvc.perform(post("/admin/api/v1/notices").contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isBadRequest());
+                mockMvc.perform(patch("/admin/api/v1/notices/1").contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isBadRequest());
+        }
+
+        @Test
         @DisplayName("공지사항 이미지를 업로드하면 201과 함께 이미지 id와 URL을 반환한다.")
         void uploadNoticeImage() throws Exception {
                 // given

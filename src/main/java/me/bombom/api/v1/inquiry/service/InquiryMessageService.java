@@ -38,7 +38,7 @@ public class InquiryMessageService {
 
     @Transactional
     public InquiryMessageResponse sendMessage(Long roomId, Long adminId, SendAdminInquiryMessageRequest request) {
-        InquiryRoom room = inquiryRoomService.getRoomById(roomId);
+        InquiryRoom room = inquiryRoomService.getRoomByIdForUpdate(roomId);
         validateRoomNotClosed(room);
         assignAndActivateIfFirstResponse(room, adminId);
 

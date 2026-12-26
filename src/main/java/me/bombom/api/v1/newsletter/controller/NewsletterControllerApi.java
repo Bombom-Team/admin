@@ -51,7 +51,7 @@ public interface NewsletterControllerApi {
                         @ApiResponse(responseCode = "200", description = "수정 성공"),
                         @ApiResponse(responseCode = "404", description = "뉴스레터를 찾을 수 없음", content = @Content)
         })
-        void updateNewsletter(@PathVariable Long id, @RequestBody UpdateNewsletterRequest request);
+        void updateNewsletter(@PathVariable Long id, @Valid @RequestBody UpdateNewsletterRequest request);
 
         @Operation(summary = "뉴스레터 삭제", description = "뉴스레터를 삭제합니다.")
         @ApiResponses({

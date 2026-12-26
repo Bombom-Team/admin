@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.inquiry.domain.InquirerType;
 import me.bombom.api.v1.inquiry.domain.InquiryMessage;
+import me.bombom.api.v1.inquiry.domain.InquiryMessageArrivalNotification;
+import me.bombom.api.v1.inquiry.domain.InquiryMessageImage;
 import me.bombom.api.v1.inquiry.domain.InquiryRoom;
 import me.bombom.api.v1.inquiry.domain.InquirySenderType;
 import me.bombom.api.v1.inquiry.domain.InquiryStatus;
@@ -21,11 +25,17 @@ import me.bombom.api.v1.inquiry.fixture.InquiryCategoryFixture;
 import me.bombom.api.v1.inquiry.fixture.InquiryMessageFixture;
 import me.bombom.api.v1.inquiry.fixture.InquiryRoomFixture;
 import me.bombom.api.v1.inquiry.repository.InquiryCategoryRepository;
+import me.bombom.api.v1.inquiry.repository.InquiryMessageArrivalNotificationRepository;
+import me.bombom.api.v1.inquiry.repository.InquiryMessageImageRepository;
 import me.bombom.api.v1.inquiry.repository.InquiryMessageRepository;
 import me.bombom.api.v1.inquiry.repository.InquiryRoomRepository;
 import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.fixture.MemberFixture;
 import me.bombom.api.v1.member.repository.MemberRepository;
+import me.bombom.api.v1.permission.domain.AdminPermissionType;
+import me.bombom.api.v1.permission.domain.AdminPermission;
+import me.bombom.api.v1.permission.repository.AdminPermissionRepository;
+import me.bombom.api.v1.permission.service.AdminPermissionService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,10 +44,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 @DataJpaTest
-@Import({ InquiryRoomService.class, QuerydslConfig.class })
+@RecordApplicationEvents
+@Import({ InquiryRoomService.class, AdminPermissionService.class, QuerydslConfig.class })
 class InquiryRoomServiceTest {
+
+    private static final long ADMIN_ROLE_ID = 2L;
 
     @Autowired
     private InquiryRoomService inquiryRoomService;
@@ -54,6 +70,21 @@ class InquiryRoomServiceTest {
     @Autowired
     private InquiryCategoryRepository inquiryCategoryRepository;
 
+    @Autowired
+    private InquiryMessageImageRepository inquiryMessageImageRepository;
+
+    @Autowired
+    private InquiryMessageArrivalNotificationRepository inquiryMessageArrivalNotificationRepository;
+
+    @Autowired
+    private AdminPermissionRepository adminPermissionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
+
     @Test
     @DisplayName("상태로 채팅방 목록을 필터링한다.")
     void 채팅방_목록_상태_필터_조회() {
@@ -62,7 +93,7 @@ class InquiryRoomServiceTest {
         InquiryRoom room2 = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
         room2.changeStatus(InquiryStatus.DONE);
 
-        GetInquiryRoomsRequest request = new GetInquiryRoomsRequest(InquiryStatus.UNCONFIRMED, null, null);
+        GetInquiryRoomsRequest request = new GetInquiryRoomsRequest(List.of(InquiryStatus.UNCONFIRMED), null, null);
         Pageable pageable = PageRequest.of(0, 10);
 
         // when
@@ -122,14 +153,47 @@ class InquiryRoomServiceTest {
     void 담당자_지정() {
         // given
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
-        Member assignee = memberRepository.save(MemberFixture.createMember("담당자"));
+        Member assignee = memberRepository.save(MemberFixture.createMemberWithRole("담당자", ADMIN_ROLE_ID));
 
         // when
-        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(assignee.getId()));
+        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(assignee.getId(), null));
 
         // then
         InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
         assertThat(updated.getAssigneeId()).isEqualTo(assignee.getId());
+    }
+
+    @Test
+    void 현재_담당자가_일치하면_다른_어드민으로_변경한다() {
+        // given
+        Member before = memberRepository.save(MemberFixture.createMemberWithRole("이전담당자", ADMIN_ROLE_ID));
+        Member after = memberRepository.save(MemberFixture.createMemberWithRole("새담당자", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(before.getId());
+
+        // when
+        inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(after.getId(), before.getId()));
+
+        // then
+        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
+        assertThat(updated.getAssigneeId()).isEqualTo(after.getId());
+    }
+
+    @Test
+    void 현재_담당자가_다르면_담당자_지정은_충돌로_실패한다() {
+        // given
+        Member other = memberRepository.save(MemberFixture.createMemberWithRole("먼저맡은어드민", ADMIN_ROLE_ID));
+        Member me = memberRepository.save(MemberFixture.createMemberWithRole("나", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(other.getId());
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(
+                room.getId(), new AssignInquiryRoomRequest(me.getId(), null)))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId())
+                .isEqualTo(other.getId());
     }
 
     @Test
@@ -139,9 +203,23 @@ class InquiryRoomServiceTest {
         InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
 
         // when & then
-        assertThatThrownBy(() -> inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(999L)))
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(room.getId(), new AssignInquiryRoomRequest(999L, null)))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .hasMessage(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+    }
+
+    @Test
+    void 어드민이_아닌_회원은_담당자로_지정할_수_없다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        Member normalMember = memberRepository.save(MemberFixture.createMember("일반회원"));
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.assignRoom(
+                room.getId(), new AssignInquiryRoomRequest(normalMember.getId(), null)))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId()).isNull();
     }
 
     @Test
@@ -286,5 +364,215 @@ class InquiryRoomServiceTest {
             softly.assertThat(response.assigneeNickname()).isNull();
             softly.assertThat(response.lastMessage().adminNickname()).isNull();
         });
+    }
+
+    @Test
+    void 현재_담당자가_일치하면_담당자를_해제해_미정이_된다() {
+        // given
+        Member assignee = memberRepository.save(MemberFixture.createMemberWithRole("담당자", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(assignee.getId());
+
+        // when
+        inquiryRoomService.unassignRoom(room.getId(), assignee.getId());
+
+        // then
+        InquiryRoom updated = inquiryRoomRepository.findById(room.getId()).orElseThrow();
+        assertThat(updated.getAssigneeId()).isNull();
+    }
+
+    @Test
+    void 현재_담당자가_다르면_담당자_해제는_충돌로_실패한다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        room.assign(200L);
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(room.getId(), 100L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
+        assertThat(inquiryRoomRepository.findById(room.getId()).orElseThrow().getAssigneeId()).isEqualTo(200L);
+    }
+
+    @Test
+    void 이미_미정인_방을_해제하면_충돌로_실패한다() {
+        // given
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(room.getId(), 100L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessage(ErrorDetail.INQUIRY_ASSIGNEE_CHANGED.getMessage());
+    }
+
+    @Test
+    void 존재하지_않는_채팅방의_담당자_해제는_실패한다() {
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.unassignRoom(999L, 100L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .hasMessageContaining(ErrorDetail.ENTITY_NOT_FOUND.getMessage());
+    }
+
+    @Test
+    void 권한이_있는_어드민은_채팅방과_메시지_이미지_알림을_함께_삭제한다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryRoom otherRoom = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        InquiryMessage deletedMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "지운 답변"));
+        deletedMessage.delete(LocalDateTime.now());
+        InquiryMessage otherMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(otherRoom.getId(), admin.getId(), "다른 방"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/a.png", 0));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(deletedMessage.getId(), "https://s3/inquiry/b.png", 0));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(otherMessage.getId(), "https://s3/inquiry/c.png", 0));
+        inquiryMessageArrivalNotificationRepository.save(new InquiryMessageArrivalNotification(1L, message.getId()));
+        inquiryMessageArrivalNotificationRepository.save(
+                new InquiryMessageArrivalNotification(2L, otherMessage.getId()));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(inquiryRoomRepository.existsById(room.getId())).isFalse();
+            softly.assertThat(countRows("inquiry_message", "room_id", room.getId())).isZero();
+            softly.assertThat(inquiryMessageImageRepository.findAll())
+                    .extracting(InquiryMessageImage::getImageUrl)
+                    .containsExactly("https://s3/inquiry/c.png");
+            softly.assertThat(inquiryMessageArrivalNotificationRepository.findAll())
+                    .extracting(InquiryMessageArrivalNotification::getMessageId)
+                    .containsExactly(otherMessage.getId());
+            softly.assertThat(inquiryRoomRepository.existsById(otherRoom.getId())).isTrue();
+            softly.assertThat(countRows("inquiry_message", "room_id", otherRoom.getId())).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void 채팅방을_삭제하면_삭제한_이미지_URL로_이벤트를_발행한다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/a.png", 0));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/b.png", 1));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.roomId()).isEqualTo(room.getId());
+                    assertThat(event.imageUrls())
+                            .containsExactlyInAnyOrder("https://s3/inquiry/a.png", "https://s3/inquiry/b.png");
+                });
+    }
+
+    @Test
+    void 다른_채팅방이_함께_쓰는_이미지는_삭제_태그_대상에서_뺀다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom otherRoom = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
+        InquiryMessage otherMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(otherRoom.getId(), admin.getId(), "다른 방 답변"));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(otherMessage.getId(), "https://s3/inquiry/shared.png", 0));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/shared.png", 0));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/own.png", 1));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class))
+                .singleElement()
+                .satisfies(event -> assertThat(event.imageUrls()).containsExactly("https://s3/inquiry/own.png"));
+    }
+
+    @Test
+    void 모든_이미지를_다른_채팅방이_함께_쓰면_이벤트를_발행하지_않는다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom otherRoom = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(2L, 10L));
+        InquiryMessage otherMessage = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(otherRoom.getId(), admin.getId(), "다른 방 답변"));
+        inquiryMessageImageRepository.save(
+                new InquiryMessageImage(otherMessage.getId(), "https://s3/inquiry/shared.png", 0));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+        InquiryMessage message = inquiryMessageRepository.save(
+                InquiryMessageFixture.createAdminMessage(room.getId(), admin.getId(), "답변"));
+        inquiryMessageImageRepository.save(new InquiryMessageImage(message.getId(), "https://s3/inquiry/shared.png", 0));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class)).isEmpty();
+    }
+
+    @Test
+    void 이미지가_없는_채팅방을_삭제하면_이벤트를_발행하지_않는다() {
+        // given
+        Member admin = saveSuperAdmin();
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+
+        // when
+        inquiryRoomService.deleteRoom(admin, room.getId());
+
+        // then
+        assertThat(inquiryRoomRepository.existsById(room.getId())).isFalse();
+        assertThat(applicationEvents.stream(InquiryRoomDeletedEvent.class)).isEmpty();
+    }
+
+    @Test
+    void 권한이_없는_어드민이_채팅방을_삭제하면_403_예외가_발생하고_삭제하지_않는다() {
+        // given
+        Member admin = memberRepository.save(MemberFixture.createMemberWithRole("admin", ADMIN_ROLE_ID));
+        InquiryRoom room = inquiryRoomRepository.save(InquiryRoomFixture.createMemberRoom(1L, 10L));
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.deleteRoom(admin, room.getId()))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.HANDLE_ACCESS_DENIED);
+        assertThat(inquiryRoomRepository.existsById(room.getId())).isTrue();
+    }
+
+    @Test
+    void 존재하지_않는_채팅방을_삭제하면_404_예외가_발생한다() {
+        // given
+        Member admin = saveSuperAdmin();
+
+        // when & then
+        assertThatThrownBy(() -> inquiryRoomService.deleteRoom(admin, 999L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
+    }
+
+    private Member saveSuperAdmin() {
+        Member admin = memberRepository.save(MemberFixture.createMemberWithRole("superadmin", ADMIN_ROLE_ID));
+        adminPermissionRepository.save(AdminPermission.builder()
+                .memberId(admin.getId())
+                .permission(AdminPermissionType.INQUIRY_SUPER_PERMISSION)
+                .build());
+        return admin;
+    }
+
+    // soft delete된 메시지는 엔티티 조회에서 빠지므로 테이블을 직접 센다
+    private int countRows(String table, String column, Long value) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, value);
     }
 }

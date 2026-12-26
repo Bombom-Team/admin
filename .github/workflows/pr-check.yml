@@ -2,7 +2,7 @@ name: PR Convention Check
 
 on:
   pull_request:
-    branches: [ "server" ]
+    branches: [ "main" ]
 
 jobs:
   verify:

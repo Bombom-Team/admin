@@ -29,9 +29,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import me.bombom.api.v1.permission.service.AdminPermissionService;
 
 @DataJpaTest
-@Import({InquiryMessageService.class, InquiryRoomService.class, QuerydslConfig.class, TimeConfig.class})
+@Import({InquiryMessageService.class, InquiryRoomService.class, AdminPermissionService.class, QuerydslConfig.class,
+        TimeConfig.class})
 class InquiryMessageServiceTest {
 
     @Autowired

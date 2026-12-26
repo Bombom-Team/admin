@@ -3,6 +3,7 @@ package me.bombom.api.v1.session.repository;
 import me.bombom.api.v1.session.domain.SpringSession;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SpringSessionRepository extends JpaRepository<SpringSession, String> {
 
-  void deleteByPrincipalName(String principalName);
+  @Modifying
+  @Query(value = "DELETE FROM SPRING_SESSION WHERE PRINCIPAL_NAME = :principalName", nativeQuery = true)
+  void deleteByPrincipalName(@Param("principalName") String principalName);
 
   @Query(value = """
           SELECT COUNT(DISTINCT s.PRINCIPAL_NAME)

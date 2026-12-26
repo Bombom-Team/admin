@@ -1,0 +1,106 @@
+#!/usr/bin/python3 -I
+"""Manage the dev Nginx SameSite exceptions. Install root-owned; no AWS credentials."""
+
+import fcntl
+import ipaddress
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+MAP_FILE = Path('/etc/nginx/dev-samesite-ips.map')
+STATE_DIRECTORY = Path('/var/lib/bombom-dev-ip')
+NGINX = '/usr/sbin/nginx'
+SYSTEMCTL = '/usr/bin/systemctl'
+USERNAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*', re.ASCII)
+
+
+def public_ipv4(value):
+    address = ipaddress.IPv4Address(value.strip())
+    if not address.is_global or address.is_multicast:
+        raise ValueError('A public IPv4 address is required')
+    return str(address)
+
+
+def atomic_write(path, content, mode):
+    descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name, dir=path.parent)
+    try:
+        with os.fdopen(descriptor, 'wb') as output:
+            os.fchmod(output.fileno(), mode)
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def run(command):
+    subprocess.run(command, check=True, timeout=30,
+                   env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C'})
+
+
+def registered_addresses(old_map):
+    addresses = {}
+    for line in old_map.decode().splitlines():
+        entry, _, comment = line.partition('#')
+        entry = entry.strip()
+        if not entry:
+            continue
+        match = re.fullmatch(r'(\S+)\s+"samesite=none"\s*;', entry)
+        if match is None:
+            raise ValueError('Unexpected map syntax; original file was not changed')
+        addresses[public_ipv4(match.group(1))] = comment.strip()
+    return addresses
+
+
+def manage(action, actor, address, location=''):
+    actor = actor.lower()
+    if action not in ('register', 'remove'):
+        raise ValueError('Expected register or remove')
+    if not 1 <= len(actor) <= 39 or USERNAME.fullmatch(actor) is None:
+        raise ValueError('Invalid GitHub username')
+    address = public_ipv4(address)
+    if action == 'register':
+        if not location.isprintable() or not 1 <= len(location.strip()) <= 80:
+            raise ValueError('A single-line location of 1 to 80 characters is required')
+        location = location.strip()
+    if os.geteuid() != 0:
+        raise PermissionError('Run using the configured sudo command')
+    STATE_DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (STATE_DIRECTORY / 'lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old_map = MAP_FILE.read_bytes()
+        addresses = registered_addresses(old_map)
+        if action == 'register':
+            addresses[address] = location
+        else:
+            addresses.pop(address, None)
+        new_map = ''.join(f'{ip} "samesite=none";'
+                          + (f' # {addresses[ip]}' if addresses[ip] else '') + '\n'
+                          for ip in sorted(addresses, key=ipaddress.IPv4Address)).encode()
+        reload_attempted = False
+        try:
+            atomic_write(MAP_FILE, new_map, 0o644)
+            run([NGINX, '-t'])
+            reload_attempted = True
+            run([SYSTEMCTL, 'reload', 'nginx'])
+        except BaseException:
+            atomic_write(MAP_FILE, old_map, 0o644)
+            if reload_attempted:
+                run([NGINX, '-t'])
+                run([SYSTEMCTL, 'reload', 'nginx'])
+            raise
+    print(f'{action} completed for {actor}')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) not in (4, 5):
+        sys.exit('Usage: bombom-dev-ip register|remove github-user public-ipv4 [location]')
+    try:
+        manage(*sys.argv[1:])
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f'IP update failed: {type(error).__name__}; check server configuration')
