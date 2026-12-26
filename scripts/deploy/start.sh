@@ -31,6 +31,8 @@ RDS_ENDPOINT="$(get_parameter "$DATABASE_PARAMETER_PATH/RDS_ENDPOINT")"
 DATABASE="$(get_parameter "$DATABASE_PARAMETER_PATH/DATABASE")"
 MYSQL_USER="$(get_parameter "$DATABASE_PARAMETER_PATH/MYSQL_USER")"
 MYSQL_PASSWORD="$(get_parameter "$DATABASE_PARAMETER_PATH/MYSQL_PASSWORD")"
+# fcm-server 알림 지표 API 키. fcm-server와 같은 값을 쓴다. 없으면 알림 지표 조회만 실패하고 배포는 계속한다.
+FCM_ADMIN_API_KEY="$(get_parameter "$DATABASE_PARAMETER_PATH/FCM_ADMIN_API_KEY" 2>/dev/null || true)"
 
 aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin \
@@ -54,6 +56,7 @@ install -m 600 /dev/null "$ENV_FILE"
   printf 'MYSQL_USER=%s\n' "$MYSQL_USER"
   printf 'MYSQL_PASSWORD=%s\n' "$MYSQL_PASSWORD"
   printf 'PERSONAL_ACCESS_TOKEN=%s\n' "$PERSONAL_ACCESS_TOKEN"
+  printf 'FCM_ADMIN_API_KEY=%s\n' "$FCM_ADMIN_API_KEY"
 } > "$ENV_FILE"
 
 docker compose \
