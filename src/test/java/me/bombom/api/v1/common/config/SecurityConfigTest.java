@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import jakarta.servlet.http.HttpSession;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -21,8 +23,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.CookieSerializer.CookieValue;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +41,8 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 class SecurityConfigTest {
+
+    private static final String ALLOWED_ORIGIN_PROPERTY = "cors.allowed-origin-patterns=https://admin.example.com";
 
     @ParameterizedTest
     @ValueSource(strings = {"local", "prod,admin"})
@@ -92,7 +101,102 @@ class SecurityConfigTest {
         }
     }
 
-    private AnnotationConfigWebApplicationContext createContext(String profile) {
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETE", "PUT", "PATCH", "GET"})
+    void 설정한_Origin의_사전_요청은_허용한다(String method) throws Exception {
+        // given
+        try (var context = createContext("prod,admin", ALLOWED_ORIGIN_PROPERTY)) {
+            MockMvc mockMvc = createMockMvc(context);
+
+            // when
+            var response = mockMvc.perform(preflight("https://admin.example.com", method))
+                    .andReturn()
+                    .getResponse();
+
+            // then
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://admin.example.com");
+            assertThat(response.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://evil.example", "https://other.example.com", "http://localhost:3000"})
+    void 허용하지_않은_Origin의_사전_요청은_거절한다(String origin) throws Exception {
+        // given
+        try (var context = createContext("prod,admin", ALLOWED_ORIGIN_PROPERTY)) {
+            MockMvc mockMvc = createMockMvc(context);
+
+            // when
+            var response = mockMvc.perform(preflight(origin, "DELETE"))
+                    .andReturn()
+                    .getResponse();
+
+            // then
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getHeader("Access-Control-Allow-Origin")).isNull();
+        }
+    }
+
+    @Test
+    void 허용_Origin_설정이_없으면_어떤_Origin도_허용하지_않는다() throws Exception {
+        // given
+        try (var context = createContext("prod,admin")) {
+            MockMvc mockMvc = createMockMvc(context);
+
+            // when
+            var response = mockMvc.perform(preflight("https://admin.example.com", "DELETE"))
+                    .andReturn()
+                    .getResponse();
+
+            // then
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getHeader("Access-Control-Allow-Origin")).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000"})
+    void 로컬_설정이면_localhost의_모든_포트를_허용한다(String origin) throws Exception {
+        // given
+        try (var context = createContext("local", "cors.allowed-origin-patterns=http://localhost:[*], http://127.0.0.1:[*]")) {
+            MockMvc mockMvc = createMockMvc(context);
+
+            // when
+            var response = mockMvc.perform(preflight(origin, "DELETE"))
+                    .andReturn()
+                    .getResponse();
+
+            // then
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo(origin);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"local", "prod,admin"})
+    void 세션_쿠키는_SameSite_Lax로_발급한다(String profile) {
+        // given
+        try (var context = createContext(profile)) {
+            CookieSerializer serializer = context.getBean(CookieSerializer.class);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            // when
+            serializer.writeCookieValue(
+                    new CookieValue(new MockHttpServletRequest(), response, "session-id"));
+
+            // then
+            assertThat(response.getHeader("Set-Cookie")).contains("SameSite=Lax");
+        }
+    }
+
+    private RequestBuilder preflight(String origin, String method) {
+        return options("/admin/api/v1/inquiries/rooms/1")
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", method);
+    }
+
+    private AnnotationConfigWebApplicationContext createContext(String profile, String... extraProperties) {
         var context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
         TestPropertyValues.of(
@@ -100,7 +204,7 @@ class SecurityConfigTest {
                 "server.servlet.session.cookie.name=TEST_SESSION",
                 "server.servlet.session.cookie.domain=localhost",
                 "server.servlet.session.cookie.max-age=7d"
-        ).applyTo(context);
+        ).and(extraProperties).applyTo(context);
         context.register(SecurityTestConfiguration.class);
         context.refresh();
         return context;
