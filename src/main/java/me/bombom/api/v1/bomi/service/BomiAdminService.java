@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.service;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -13,10 +14,13 @@ import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import me.bombom.api.v1.bomi.domain.BomiPose;
+import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
+import me.bombom.api.v1.bomi.repository.BomiBadgeRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnerCount;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
@@ -28,6 +32,7 @@ import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.repository.MemberRepository;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -38,10 +43,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class BomiAdminService {
 
+    private static final int MAX_MEMBER_PAGE_SIZE = 100;
+
     private final BomiItemRepository bomiItemRepository;
     private final BomiItemImageRepository bomiItemImageRepository;
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
     private final BomiRepository bomiRepository;
+    private final BomiBadgeRepository bomiBadgeRepository;
     private final MemberRepository memberRepository;
     private final Clock clock;
 
@@ -73,6 +81,24 @@ public class BomiAdminService {
         findItem(itemId, "getItemOwners");
         return bomiItemOwnershipRepository.findOwners(itemId, pageable)
                 .map(BomiItemOwnerResponse::from);
+    }
+
+    /**
+     * 부여 대상을 고르기 위한 회원 목록. 고른 지표의 내림차순, 같으면 회원 id 순이다.
+     * 요청의 sort가 Pageable의 정렬로도 해석되므로 Pageable에서는 페이지 번호와 크기만 쓴다.
+     */
+    public Page<BomiMemberMetricResponse> getMembers(BomiMembersRequest request, Pageable pageable) {
+        int pageSize = Math.min(pageable.getPageSize(), MAX_MEMBER_PAGE_SIZE);
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageSize);
+        boolean includesOwned = request.itemId() != null;
+        return bomiBadgeRepository.findMemberMetrics(
+                        request.sortOrDefault().name(),
+                        request.nameOrNull(),
+                        request.itemId(),
+                        LocalDate.now(clock).getYear(),
+                        unsorted
+                )
+                .map(view -> BomiMemberMetricResponse.of(view, includesOwned));
     }
 
     /**

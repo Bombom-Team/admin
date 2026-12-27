@@ -3,23 +3,34 @@ package me.bombom.api.v1.bomi.service;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.Bomi;
+import me.bombom.api.v1.bomi.domain.BomiBadge;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import me.bombom.api.v1.bomi.domain.BomiLook;
+import me.bombom.api.v1.bomi.domain.BomiMemberSort;
+import me.bombom.api.v1.bomi.domain.BomiMonthlyReading;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.domain.BomiYearlyReading;
+import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
+import me.bombom.api.v1.bomi.repository.BomiBadgeRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiMonthlyReadingRepository;
 import me.bombom.api.v1.bomi.repository.BomiRepository;
+import me.bombom.api.v1.bomi.repository.BomiYearlyReadingRepository;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -33,6 +44,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 @DataJpaTest
 @Import({BomiAdminService.class, QuerydslConfig.class, TimeConfig.class})
@@ -55,6 +67,18 @@ class BomiAdminServiceTest {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private BomiBadgeRepository bomiBadgeRepository;
+
+    @Autowired
+    private BomiYearlyReadingRepository bomiYearlyReadingRepository;
+
+    @Autowired
+    private BomiMonthlyReadingRepository bomiMonthlyReadingRepository;
+
+    @Autowired
+    private Clock clock;
 
     @Test
     void 아이템_목록_조회_시_STANDING_기본_이미지와_보유자_수를_준다() {
@@ -227,6 +251,178 @@ class BomiAdminServiceTest {
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
                 .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void 메달_수_내림차순으로_정렬하고_같으면_회원_id_순이고_등급별_개수를_준다() {
+        // given
+        Member one = saveMember("메달1개");
+        Member three = saveMember("메달3개");
+        Member alsoOne = saveMember("또메달1개");
+        saveMember("메달없음");
+        saveRankingBadges(one, "GOLD");
+        saveRankingBadges(three, "GOLD", "SILVER", "BRONZE");
+        saveRankingBadges(alsoOne, "BRONZE");
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.MEDAL_COUNT, null, null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::nickname)
+                    .containsExactly("메달3개", "메달1개", "또메달1개", "메달없음");
+            softly.assertThat(members.getContent().get(0).goldMedalCount()).isEqualTo(1);
+            softly.assertThat(members.getContent().get(0).silverMedalCount()).isEqualTo(1);
+            softly.assertThat(members.getContent().get(0).bronzeMedalCount()).isEqualTo(1);
+            softly.assertThat(members.getContent().get(3).medalCount()).isZero();
+        });
+    }
+
+    @Test
+    void 최고_연속읽기_배지_내림차순으로_정렬하고_배지가_없으면_0이다() {
+        // given
+        Member week = saveMember("7일");
+        Member hundred = saveMember("100일");
+        Member none = saveMember("없음");
+        saveStreakBadges(week, 7);
+        saveStreakBadges(hundred, 7, 15, 30, 50, 100);
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.BEST_STREAK, null, null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::nickname)
+                    .containsExactly("100일", "7일", "없음");
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::bestStreakDays)
+                    .containsExactly(100, 7, 0);
+        });
+    }
+
+    @Test
+    void 올해_읽은_수는_올해_연간_기록과_이번_달_기록을_더한다() {
+        // given
+        int thisYear = LocalDate.now(clock).getYear();
+        Member reader = saveMember("다독가");
+        Member lastYearReader = saveMember("작년독자");
+        saveYearlyReading(reader, thisYear, 30);
+        saveYearlyReading(lastYearReader, thisYear - 1, 500);
+        saveMonthlyReading(reader, 5);
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.YEARLY_READ_COUNT, null, null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::nickname)
+                    .containsExactly("다독가", "작년독자");
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::yearlyReadCount)
+                    .containsExactly(35L, 0L);
+        });
+    }
+
+    @Test
+    void 닉네임으로_검색한다() {
+        // given
+        saveMember("봄봄독자");
+        saveMember("다른회원");
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.MEDAL_COUNT, "봄봄", null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(members.getTotalElements()).isEqualTo(1);
+            softly.assertThat(members.getContent().get(0).nickname()).isEqualTo("봄봄독자");
+        });
+    }
+
+    @Test
+    void 아이템을_주면_보유_여부를_주고_없으면_비운다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        Member owner = saveMember("보유");
+        saveMember("미보유");
+        own(owner, medal);
+
+        // when
+        Page<BomiMemberMetricResponse> withItem = getMembers(BomiMemberSort.MEDAL_COUNT, null, medal.getId());
+        Page<BomiMemberMetricResponse> withoutItem = getMembers(BomiMemberSort.MEDAL_COUNT, null, null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(withItem.getContent())
+                    .extracting(BomiMemberMetricResponse::owned)
+                    .containsExactly(true, false);
+            softly.assertThat(withoutItem.getContent())
+                    .extracting(BomiMemberMetricResponse::owned)
+                    .containsOnlyNulls();
+        });
+    }
+
+    @Test
+    void 페이지_요청에_정렬이_섞여_와도_지표_순서로_조회한다() {
+        // given
+        Member one = saveMember("메달1개");
+        Member two = saveMember("메달2개");
+        saveRankingBadges(one, "GOLD");
+        saveRankingBadges(two, "GOLD", "SILVER");
+        BomiMembersRequest request = new BomiMembersRequest(BomiMemberSort.MEDAL_COUNT, null, null);
+
+        // when
+        Page<BomiMemberMetricResponse> members = bomiAdminService.getMembers(
+                request,
+                PageRequest.of(0, 20, Sort.by("MEDAL_COUNT"))
+        );
+
+        // then
+        assertSoftly(softly -> softly.assertThat(members.getContent())
+                .extracting(BomiMemberMetricResponse::nickname)
+                .containsExactly("메달2개", "메달1개"));
+    }
+
+    private Page<BomiMemberMetricResponse> getMembers(BomiMemberSort sort, String name, Long itemId) {
+        return bomiAdminService.getMembers(new BomiMembersRequest(sort, name, itemId), PageRequest.of(0, 20));
+    }
+
+    private void saveRankingBadges(Member member, String... grades) {
+        for (String grade : grades) {
+            bomiBadgeRepository.save(BomiBadge.builder()
+                    .memberId(member.getId())
+                    .badgeCategory("RANKING")
+                    .badgeGrade(grade)
+                    .build());
+        }
+    }
+
+    private void saveStreakBadges(Member member, int... dayCounts) {
+        for (int dayCount : dayCounts) {
+            bomiBadgeRepository.save(BomiBadge.builder()
+                    .memberId(member.getId())
+                    .badgeCategory("STREAK")
+                    .streakDayCount(dayCount)
+                    .build());
+        }
+    }
+
+    private void saveYearlyReading(Member member, int year, int count) {
+        bomiYearlyReadingRepository.save(BomiYearlyReading.builder()
+                .memberId(member.getId())
+                .readingYear(year)
+                .currentCount(count)
+                .build());
+    }
+
+    private void saveMonthlyReading(Member member, int count) {
+        bomiMonthlyReadingRepository.save(BomiMonthlyReading.builder()
+                .memberId(member.getId())
+                .currentCount(count)
+                .build());
     }
 
     private BomiItem saveItem(String name, BomiSlot slot, boolean isBasic) {

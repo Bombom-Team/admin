@@ -15,7 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
+import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
@@ -112,6 +114,34 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         .content(objectMapper.writeValueAsString(Map.of("memberIds", memberIds))))
                 .andExpect(status().isBadRequest());
         verify(bomiAdminService, never()).grantItem(any(), any());
+    }
+
+    @Test
+    void 회원_목록_조회_정렬_검색_아이템_바인딩() throws Exception {
+        // given
+        ArgumentCaptor<BomiMembersRequest> captor = ArgumentCaptor.forClass(BomiMembersRequest.class);
+        given(bomiAdminService.getMembers(any(BomiMembersRequest.class), any(Pageable.class))).willReturn(Page.empty());
+
+        // when
+        mockMvc.perform(get("/admin/api/v1/bomi/members")
+                        .param("sort", "BEST_STREAK")
+                        .param("name", "봄봄")
+                        .param("itemId", "8"))
+                .andExpect(status().isOk());
+
+        // then
+        verify(bomiAdminService).getMembers(captor.capture(), any(Pageable.class));
+        assertThat(captor.getValue().sort()).isEqualTo(BomiMemberSort.BEST_STREAK);
+        assertThat(captor.getValue().name()).isEqualTo("봄봄");
+        assertThat(captor.getValue().itemId()).isEqualTo(8L);
+    }
+
+    @Test
+    void 회원_목록의_정렬_값이_잘못되면_400() throws Exception {
+        // when & then
+        mockMvc.perform(get("/admin/api/v1/bomi/members").param("sort", "NICKNAME"))
+                .andExpect(status().isBadRequest());
+        verify(bomiAdminService, never()).getMembers(any(), any());
     }
 
     @Test

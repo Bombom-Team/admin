@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.service.BomiAdminService;
 import org.springframework.data.domain.Page;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -53,6 +56,15 @@ public class BomiAdminController implements BomiAdminControllerApi {
             @Valid @RequestBody GrantBomiItemRequest request
     ) {
         return bomiAdminService.grantItem(itemId, request);
+    }
+
+    @Override
+    @GetMapping("/members")
+    public Page<BomiMemberMetricResponse> getMembers(
+            @ModelAttribute BomiMembersRequest request,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return bomiAdminService.getMembers(request, pageable);
     }
 
     @Override

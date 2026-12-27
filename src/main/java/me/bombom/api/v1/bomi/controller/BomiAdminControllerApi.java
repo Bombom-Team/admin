@@ -8,9 +8,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
@@ -54,6 +56,20 @@ public interface BomiAdminControllerApi {
     GrantBomiItemResponse grantItem(
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
             @Valid @RequestBody GrantBomiItemRequest request
+    );
+
+    @Operation(summary = "부여 대상 회원 목록 조회", description = """
+            회원마다 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 함께 보여 줍니다.
+            sort로 고른 지표의 내림차순(같으면 회원 id 순)으로 정렬하고, name으로 닉네임을 검색합니다.
+            itemId를 주면 그 아이템의 보유 여부(owned)를 함께 줍니다. 페이지 크기는 최대 100입니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "회원 목록 조회 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 정렬 값", content = @Content)
+    })
+    Page<BomiMemberMetricResponse> getMembers(
+            @ParameterObject BomiMembersRequest request,
+            @ParameterObject Pageable pageable
     );
 
     @Operation(summary = "아이템 회수", description = """
