@@ -1,0 +1,45 @@
+package me.bombom.api.v1.bomi.repository;
+
+import java.util.List;
+import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwnership, Long> {
+
+    @Query("""
+            SELECT o.itemId AS itemId, COUNT(o) AS ownerCount
+            FROM BomiItemOwnership o
+            GROUP BY o.itemId
+            """)
+    List<BomiItemOwnerCount> countOwnersByItem();
+
+    /**
+     * 아이템 보유자를 부여일 최신순으로 준다. 탈퇴하면 member 행이 지워지므로 JOIN으로 탈퇴 회원이 빠진다.
+     */
+    @Query(value = """
+            SELECT
+                o.memberId AS memberId,
+                m.nickname AS nickname,
+                m.email AS email,
+                o.createdAt AS grantedAt,
+                CASE
+                    WHEN b.look.headItemId = :itemId OR b.look.neckItemId = :itemId OR b.look.backItemId = :itemId THEN true
+                    ELSE false
+                END AS isEquipped
+            FROM BomiItemOwnership o
+            JOIN Member m ON m.id = o.memberId
+            LEFT JOIN Bomi b ON b.memberId = o.memberId
+            WHERE o.itemId = :itemId
+            ORDER BY o.createdAt DESC, o.id DESC
+            """, countQuery = """
+            SELECT COUNT(o)
+            FROM BomiItemOwnership o
+            JOIN Member m ON m.id = o.memberId
+            WHERE o.itemId = :itemId
+            """)
+    Page<BomiItemOwnerView> findOwners(@Param("itemId") Long itemId, Pageable pageable);
+}
