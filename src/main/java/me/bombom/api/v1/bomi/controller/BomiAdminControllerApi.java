@@ -1,0 +1,72 @@
+package me.bombom.api.v1.bomi.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import java.util.List;
+import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@Tag(name = "Bomi", description = "봄이 아이템 부여·회수 API")
+@ApiResponses({
+        @ApiResponse(responseCode = "401", description = "인증 실패 (로그인 필요)", content = @Content),
+        @ApiResponse(responseCode = "403", description = "권한 없음", content = @Content)
+})
+public interface BomiAdminControllerApi {
+
+    @Operation(summary = "봄이 아이템 목록 조회", description = "전체 아이템과 STANDING 대표 이미지, 보유자 수를 id 순으로 조회합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "목록 조회 성공")
+    })
+    List<BomiItemResponse> getItems();
+
+    @Operation(summary = "아이템 보유자 목록 조회", description = "아이템을 부여받은 회원을 부여일 최신순으로 조회합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "보유자 조회 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    Page<BomiItemOwnerResponse> getItemOwners(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @ParameterObject Pageable pageable
+    );
+
+    @Operation(summary = "아이템 부여", description = """
+            여러 회원에게 아이템을 한 번에 부여합니다. (최대 100명)
+            이미 가진 회원은 건너뛰고, 존재하지 않거나 탈퇴한 회원이 섞이면 아무에게도 부여하지 않습니다.
+            모든 회원이 가진 기본 아이템은 부여할 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "부여 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 값, 기본 아이템, 존재하지 않는 회원", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    GrantBomiItemResponse grantItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody GrantBomiItemRequest request
+    );
+
+    @Operation(summary = "아이템 회수", description = """
+            회원에게서 아이템을 회수합니다. 착용 중이면 그 슬롯을 비웁니다.
+            보유하지 않은 회원이어도 성공합니다. 기본 아이템은 회수할 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "회수 성공"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    void revokeItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @PathVariable @Positive(message = "memberId는 1 이상의 값이어야 합니다.") Long memberId
+    );
+}
