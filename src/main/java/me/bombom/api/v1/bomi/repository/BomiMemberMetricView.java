@@ -1,5 +1,7 @@
 package me.bombom.api.v1.bomi.repository;
 
+import java.time.LocalDateTime;
+
 public interface BomiMemberMetricView {
 
     Long getMemberId();
@@ -7,6 +9,8 @@ public interface BomiMemberMetricView {
     String getNickname();
 
     String getEmail();
+
+    LocalDateTime getJoinedAt();
 
     Long getMedalCount();
 

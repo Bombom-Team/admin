@@ -5,7 +5,7 @@ import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 
 public record BomiMembersRequest(
 
-        @Schema(description = "정렬 지표(내림차순). 없으면 MEDAL_COUNT", nullable = true)
+        @Schema(description = "정렬 지표. JOINED_AT은 가입일 오래된 순, 나머지는 내림차순. 없으면 MEDAL_COUNT", nullable = true)
         BomiMemberSort sort,
 
         @Schema(description = "닉네임 부분 일치 검색", nullable = true)

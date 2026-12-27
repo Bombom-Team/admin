@@ -5,6 +5,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.Bomi;
 import me.bombom.api.v1.bomi.domain.BomiBadge;
@@ -38,6 +39,7 @@ import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.fixture.MemberFixture;
 import me.bombom.api.v1.member.repository.MemberRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -79,6 +81,9 @@ class BomiAdminServiceTest {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void 아이템_목록_조회_시_STANDING_기본_이미지와_보유자_수를_준다() {
@@ -365,6 +370,28 @@ class BomiAdminServiceTest {
     }
 
     @Test
+    void 가입일_오래된_순으로_정렬하고_가입일을_준다() {
+        // given
+        Member newer = saveMember("최근가입");
+        Member older = saveMember("오래된가입");
+        Member sameDay = saveMember("같은날가입");
+        changeJoinedAt(newer, LocalDateTime.of(2026, 3, 1, 9, 0));
+        changeJoinedAt(older, LocalDateTime.of(2025, 1, 1, 9, 0));
+        changeJoinedAt(sameDay, LocalDateTime.of(2026, 3, 1, 9, 0));
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.JOINED_AT, null, null);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(members.getContent())
+                    .extracting(BomiMemberMetricResponse::nickname)
+                    .containsExactly("오래된가입", "최근가입", "같은날가입");
+            softly.assertThat(members.getContent().get(0).joinedAt()).isEqualTo(LocalDateTime.of(2025, 1, 1, 9, 0));
+        });
+    }
+
+    @Test
     void 페이지_요청에_정렬이_섞여_와도_지표_순서로_조회한다() {
         // given
         Member one = saveMember("메달1개");
@@ -383,6 +410,15 @@ class BomiAdminServiceTest {
         assertSoftly(softly -> softly.assertThat(members.getContent())
                 .extracting(BomiMemberMetricResponse::nickname)
                 .containsExactly("메달2개", "메달1개"));
+    }
+
+    private void changeJoinedAt(Member member, LocalDateTime joinedAt) {
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE member SET created_at = :joinedAt WHERE id = :id")
+                .setParameter("joinedAt", joinedAt)
+                .setParameter("id", member.getId())
+                .executeUpdate();
+        entityManager.clear();
     }
 
     private Page<BomiMemberMetricResponse> getMembers(BomiMemberSort sort, String name, Long itemId) {

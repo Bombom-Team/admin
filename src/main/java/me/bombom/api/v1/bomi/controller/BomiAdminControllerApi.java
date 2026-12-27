@@ -59,8 +59,8 @@ public interface BomiAdminControllerApi {
     );
 
     @Operation(summary = "부여 대상 회원 목록 조회", description = """
-            회원마다 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 함께 보여 줍니다.
-            sort로 고른 지표의 내림차순(같으면 회원 id 순)으로 정렬하고, name으로 닉네임을 검색합니다.
+            회원마다 가입일, 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 함께 보여 줍니다.
+            sort로 고른 지표의 내림차순(JOINED_AT은 가입일 오래된 순, 같으면 회원 id 순)으로 정렬하고, name으로 닉네임을 검색합니다.
             itemId를 주면 그 아이템의 보유 여부(owned)를 함께 줍니다. 페이지 크기는 최대 100입니다.
             """)
     @ApiResponses({

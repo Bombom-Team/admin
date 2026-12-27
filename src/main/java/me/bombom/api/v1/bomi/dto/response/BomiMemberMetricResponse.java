@@ -2,6 +2,7 @@ package me.bombom.api.v1.bomi.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import java.time.LocalDateTime;
 import me.bombom.api.v1.bomi.repository.BomiMemberMetricView;
 
 public record BomiMemberMetricResponse(
@@ -14,6 +15,9 @@ public record BomiMemberMetricResponse(
 
         @Schema(description = "이메일", requiredMode = RequiredMode.REQUIRED)
         String email,
+
+        @Schema(description = "가입일시", requiredMode = RequiredMode.REQUIRED)
+        LocalDateTime joinedAt,
 
         @Schema(description = "월간 랭킹 메달(금·은·동) 수", requiredMode = RequiredMode.REQUIRED)
         long medalCount,
@@ -42,6 +46,7 @@ public record BomiMemberMetricResponse(
                 view.getMemberId(),
                 view.getNickname(),
                 view.getEmail(),
+                view.getJoinedAt(),
                 view.getMedalCount(),
                 view.getGoldMedalCount(),
                 view.getSilverMedalCount(),

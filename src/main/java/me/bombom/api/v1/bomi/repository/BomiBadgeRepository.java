@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 public interface BomiBadgeRepository extends JpaRepository<BomiBadge, Long> {
 
     /**
-     * 회원마다 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 붙여 고른 지표의 내림차순으로 준다.
+     * 회원마다 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 붙여 고른 지표의 내림차순(가입일만 오래된 순)으로 준다.
      * 올해 읽은 수는 지난달까지의 연간 기록(yearly_reading)과 이번 달 기록(monthly_reading_realtime)을 더한다.
      * 탈퇴하면 member 행이 지워지므로 member 기준으로 탈퇴 회원이 빠진다.
      * sort는 정해진 enum 이름만 바인딩해서 ORDER BY CASE로 고른다. 호출하는 쪽은 Pageable의 정렬을 넘기지 않는다.
@@ -20,6 +20,7 @@ public interface BomiBadgeRepository extends JpaRepository<BomiBadge, Long> {
                 m.id AS memberId,
                 m.nickname AS nickname,
                 m.email AS email,
+                m.created_at AS joinedAt,
                 COALESCE(medal.medal_count, 0) AS medalCount,
                 COALESCE(medal.gold_count, 0) AS goldMedalCount,
                 COALESCE(medal.silver_count, 0) AS silverMedalCount,
@@ -64,6 +65,7 @@ public interface BomiBadgeRepository extends JpaRepository<BomiBadge, Long> {
                 CASE WHEN :sort = 'MEDAL_COUNT' THEN COALESCE(medal.medal_count, 0) END DESC,
                 CASE WHEN :sort = 'BEST_STREAK' THEN COALESCE(streak.best_days, 0) END DESC,
                 CASE WHEN :sort = 'YEARLY_READ_COUNT' THEN COALESCE(yearly.read_count, 0) END DESC,
+                CASE WHEN :sort = 'JOINED_AT' THEN m.created_at END,
                 m.id
             """, countQuery = """
             SELECT COUNT(*)
