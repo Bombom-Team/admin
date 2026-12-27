@@ -1,22 +1,32 @@
 package me.bombom.api.v1.bomi.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
+import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import me.bombom.api.v1.bomi.domain.BomiPose;
+import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnerCount;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorContextKeys;
 import me.bombom.api.v1.common.exception.ErrorDetail;
+import me.bombom.api.v1.member.domain.Member;
+import me.bombom.api.v1.member.repository.MemberRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -31,6 +41,9 @@ public class BomiAdminService {
     private final BomiItemRepository bomiItemRepository;
     private final BomiItemImageRepository bomiItemImageRepository;
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
+    private final BomiRepository bomiRepository;
+    private final MemberRepository memberRepository;
+    private final Clock clock;
 
     /**
      * 아이템, STANDING 기본 이미지, 아이템별 보유자 수를 각각 한 번씩 읽어 묶는다.
@@ -60,6 +73,72 @@ public class BomiAdminService {
         findItem(itemId, "getItemOwners");
         return bomiItemOwnershipRepository.findOwners(itemId, pageable)
                 .map(BomiItemOwnerResponse::from);
+    }
+
+    /**
+     * 여러 회원에게 한 번에 부여한다. 이미 가진 회원은 건너뛰고, 존재하지 않는 회원이 섞이면 아무에게도 부여하지 않는다.
+     */
+    @Transactional
+    public GrantBomiItemResponse grantItem(Long itemId, GrantBomiItemRequest request) {
+        BomiItem item = findSpecialItem(itemId, "grantItem");
+        Set<Long> memberIds = new HashSet<>(request.memberIds());
+        validateMembersExist(memberIds);
+        Set<Long> ownerIds = new HashSet<>(bomiItemOwnershipRepository.findAllByItemIdAndMemberIdIn(itemId, memberIds)
+                .stream()
+                .map(BomiItemOwnership::getMemberId)
+                .toList());
+        List<BomiItemOwnership> newOwnerships = memberIds.stream()
+                .filter(memberId -> isNotIncluded(ownerIds, memberId))
+                .map(memberId -> BomiItemOwnership.builder()
+                        .memberId(memberId)
+                        .itemId(item.getId())
+                        .build())
+                .toList();
+        bomiItemOwnershipRepository.saveAll(newOwnerships);
+        return new GrantBomiItemResponse(newOwnerships.size(), ownerIds.size());
+    }
+
+    /**
+     * 보유를 지우고, 착용 중이면 그 슬롯을 비운다. 보유하지 않은 회원이어도 그대로 성공한다.
+     */
+    @Transactional
+    public void revokeItem(Long itemId, Long memberId) {
+        findSpecialItem(itemId, "revokeItem");
+        bomiItemOwnershipRepository.deleteByItemIdAndMemberId(itemId, memberId);
+        bomiRepository.clearEquippedItem(memberId, itemId, LocalDateTime.now(clock));
+    }
+
+    private BomiItem findSpecialItem(Long itemId, String operation) {
+        BomiItem item = findItem(itemId, operation);
+        if (item.isBasic()) {
+            throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
+                    .addContext(ErrorContextKeys.OPERATION, operation)
+                    .addContext("itemId", itemId)
+                    .addContext("reason", "기본 아이템은 모든 회원이 가지고 있어 부여·회수할 수 없습니다");
+        }
+        return item;
+    }
+
+    private void validateMembersExist(Set<Long> memberIds) {
+        Set<Long> foundIds = new HashSet<>(memberRepository.findAllById(memberIds)
+                .stream()
+                .map(Member::getId)
+                .toList());
+        List<Long> missingIds = memberIds.stream()
+                .filter(memberId -> isNotIncluded(foundIds, memberId))
+                .sorted()
+                .toList();
+        if (missingIds.isEmpty()) {
+            return;
+        }
+        throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
+                .addContext(ErrorContextKeys.OPERATION, "grantItem")
+                .addContext("missingMemberIds", missingIds)
+                .addContext("reason", "존재하지 않거나 탈퇴한 회원이 있습니다");
+    }
+
+    private boolean isNotIncluded(Set<Long> memberIds, Long memberId) {
+        return !memberIds.contains(memberId);
     }
 
     private BomiItem findItem(Long itemId, String operation) {

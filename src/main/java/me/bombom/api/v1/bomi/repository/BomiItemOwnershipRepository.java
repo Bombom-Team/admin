@@ -1,14 +1,26 @@
 package me.bombom.api.v1.bomi.repository;
 
+import java.util.Collection;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwnership, Long> {
+
+    List<BomiItemOwnership> findAllByItemIdAndMemberIdIn(Long itemId, Collection<Long> memberIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            DELETE FROM BomiItemOwnership o
+            WHERE o.itemId = :itemId
+              AND o.memberId = :memberId
+            """)
+    void deleteByItemIdAndMemberId(@Param("itemId") Long itemId, @Param("memberId") Long memberId);
 
     @Query("""
             SELECT o.itemId AS itemId, COUNT(o) AS ownerCount

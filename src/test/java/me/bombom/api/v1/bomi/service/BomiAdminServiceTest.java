@@ -12,6 +12,8 @@ import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import me.bombom.api.v1.bomi.domain.BomiLook;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
@@ -19,6 +21,7 @@ import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
 import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.common.config.QuerydslConfig;
+import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.member.domain.Member;
@@ -32,7 +35,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @DataJpaTest
-@Import({BomiAdminService.class, QuerydslConfig.class})
+@Import({BomiAdminService.class, QuerydslConfig.class, TimeConfig.class})
 class BomiAdminServiceTest {
 
     @Autowired
@@ -118,6 +121,114 @@ class BomiAdminServiceTest {
                 .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
     }
 
+    @Test
+    void 여러_회원에게_부여하고_이미_가진_회원은_건너뛴다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        Member owner = saveMember("기존보유");
+        Member first = saveMember("새회원1");
+        Member second = saveMember("새회원2");
+        own(owner, medal);
+        GrantBomiItemRequest request = new GrantBomiItemRequest(
+                List.of(owner.getId(), first.getId(), second.getId(), first.getId())
+        );
+
+        // when
+        GrantBomiItemResponse response = bomiAdminService.grantItem(medal.getId(), request);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.grantedCount()).isEqualTo(2);
+            softly.assertThat(response.skippedCount()).isEqualTo(1);
+            softly.assertThat(bomiItemOwnershipRepository.findAll())
+                    .extracting(BomiItemOwnership::getMemberId)
+                    .containsExactlyInAnyOrder(owner.getId(), first.getId(), second.getId());
+        });
+    }
+
+    @Test
+    void 기본_아이템은_부여할_수_없다() {
+        // given
+        BomiItem sweater = saveItem("기본 연두 스웨터", BomiSlot.TOP, true);
+        Member member = saveMember("회원");
+        GrantBomiItemRequest request = new GrantBomiItemRequest(List.of(member.getId()));
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiAdminService.grantItem(sweater.getId(), request))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .extracting("errorDetail")
+                    .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+        });
+    }
+
+    @Test
+    void 없는_회원이_섞이면_아무에게도_부여하지_않는다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        Member member = saveMember("회원");
+        GrantBomiItemRequest request = new GrantBomiItemRequest(List.of(member.getId(), 999_999L));
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiAdminService.grantItem(medal.getId(), request))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .extracting("errorDetail")
+                    .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+        });
+    }
+
+    @Test
+    void 회수하면_보유를_지우고_착용_중인_슬롯만_비운다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        Member member = saveMember("착용회원");
+        own(member, medal);
+        Bomi bomi = saveBomi(member, medal.getId(), 8L);
+
+        // when
+        bomiAdminService.revokeItem(medal.getId(), member.getId());
+
+        // then
+        BomiLook look = bomiRepository.findById(bomi.getId())
+                .orElseThrow()
+                .getLook();
+        assertSoftly(softly -> {
+            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+            softly.assertThat(look.getNeckItemId()).isNull();
+            softly.assertThat(look.getHeadItemId()).isEqualTo(8L);
+            softly.assertThat(look.getHairItemId()).isEqualTo(1L);
+        });
+    }
+
+    @Test
+    void 보유하지_않은_회원을_회수해도_성공한다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        Member member = saveMember("미보유회원");
+
+        // when
+        bomiAdminService.revokeItem(medal.getId(), member.getId());
+
+        // then
+        assertSoftly(softly -> softly.assertThat(bomiItemOwnershipRepository.count()).isZero());
+    }
+
+    @Test
+    void 기본_아이템은_회수할_수_없다() {
+        // given
+        BomiItem sweater = saveItem("기본 연두 스웨터", BomiSlot.TOP, true);
+        Member member = saveMember("회원");
+
+        // when & then
+        assertThatThrownBy(() -> bomiAdminService.revokeItem(sweater.getId(), member.getId()))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+    }
+
     private BomiItem saveItem(String name, BomiSlot slot, boolean isBasic) {
         return bomiItemRepository.save(BomiItem.builder()
                 .name(name)
@@ -148,8 +259,12 @@ class BomiAdminServiceTest {
                 .build());
     }
 
-    private void saveBomi(Member member, Long neckItemId) {
-        bomiRepository.save(Bomi.builder()
+    private Bomi saveBomi(Member member, Long neckItemId) {
+        return saveBomi(member, neckItemId, null);
+    }
+
+    private Bomi saveBomi(Member member, Long neckItemId, Long headItemId) {
+        return bomiRepository.save(Bomi.builder()
                 .memberId(member.getId())
                 .look(BomiLook.builder()
                         .pose(BomiPose.STANDING)
@@ -159,6 +274,7 @@ class BomiAdminServiceTest {
                         .bottomItemId(6L)
                         .shoesItemId(7L)
                         .neckItemId(neckItemId)
+                        .headItemId(headItemId)
                         .build())
                 .build());
     }
