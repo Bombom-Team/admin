@@ -104,7 +104,7 @@ public class BomiAdminService {
 
     /**
      * 여러 회원에게 한 번에 부여한다. 이미 가진 회원은 건너뛰고, 존재하지 않는 회원이 섞이면 아무에게도 부여하지 않는다.
-     * 동시에 같은 회원에게 부여해 유니크 키가 겹쳐도 실패하지 않게 넣는다. 부여·건너뜀 수는 사전 조회 기준이라, 동시 요청이 겹치면 한쪽 수가 어긋날 수 있다.
+     * 아이템 행을 잠근 뒤 보유 여부를 조회하므로, 같은 아이템을 동시에 부여해도 뒤 요청은 앞 요청이 넣은 보유를 보고 건너뛴다.
      */
     @Transactional
     public GrantBomiItemResponse grantItem(Long itemId, GrantBomiItemRequest request) {
@@ -118,8 +118,12 @@ public class BomiAdminService {
         List<Long> newOwnerIds = memberIds.stream()
                 .filter(memberId -> isNotIncluded(ownerIds, memberId))
                 .toList();
-        LocalDateTime now = LocalDateTime.now(clock);
-        newOwnerIds.forEach(memberId -> bomiItemOwnershipRepository.insertIfAbsent(memberId, item.getId(), now));
+        bomiItemOwnershipRepository.saveAll(newOwnerIds.stream()
+                .map(memberId -> BomiItemOwnership.builder()
+                        .memberId(memberId)
+                        .itemId(item.getId())
+                        .build())
+                .toList());
         return new GrantBomiItemResponse(newOwnerIds.size(), ownerIds.size());
     }
 
@@ -133,8 +137,12 @@ public class BomiAdminService {
         bomiRepository.clearEquippedItem(memberId, itemId, LocalDateTime.now(clock));
     }
 
+    /**
+     * 부여·회수할 특별 아이템을 잠그고 읽는다. 같은 아이템의 부여·회수는 트랜잭션이 끝날 때까지 한 번에 하나씩 처리된다.
+     */
     private BomiItem findSpecialItem(Long itemId, String operation) {
-        BomiItem item = findItem(itemId, operation);
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId, operation));
         if (item.isBasic()) {
             throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
                     .addContext(ErrorContextKeys.OPERATION, operation)
@@ -175,9 +183,13 @@ public class BomiAdminService {
 
     private BomiItem findItem(Long itemId, String operation) {
         return bomiItemRepository.findById(itemId)
-                .orElseThrow(() -> new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
-                        .addContext(ErrorContextKeys.ENTITY_TYPE, "bomiItem")
-                        .addContext(ErrorContextKeys.OPERATION, operation)
-                        .addContext("itemId", itemId));
+                .orElseThrow(() -> itemNotFound(itemId, operation));
+    }
+
+    private CIllegalArgumentException itemNotFound(Long itemId, String operation) {
+        return new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
+                .addContext(ErrorContextKeys.ENTITY_TYPE, "bomiItem")
+                .addContext(ErrorContextKeys.OPERATION, operation)
+                .addContext("itemId", itemId);
     }
 }
