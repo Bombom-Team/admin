@@ -87,7 +87,6 @@ class BomiAdminServiceTest {
         BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
         saveImage(sweater, BomiPose.STANDING, BomiImageRole.BASE, "sweater-sleeve-standing", 40);
         saveImage(sweater, BomiPose.STANDING, BomiImageRole.BASE, "sweater", 30);
-        saveImage(sweater, BomiPose.BOMBOM, BomiImageRole.BASE, "sweater-sleeve-bombom", 40);
         saveImage(medal, BomiPose.STANDING, BomiImageRole.BLINK, "medal-blink", 71);
         saveImage(medal, BomiPose.STANDING, BomiImageRole.BASE, "medal", 70);
         own(saveMember("메달왕"), medal);
