@@ -42,13 +42,19 @@ import me.bombom.api.v1.member.repository.MemberRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+/**
+ * 부여에 MySQL 문법(ON DUPLICATE KEY UPDATE)을 쓰므로, 임베디드 DB로 바꾸지 않고 테스트 설정의 MySQL 모드 H2를 쓴다.
+ */
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = Replace.NONE)
 @Import({BomiAdminService.class, QuerydslConfig.class, TimeConfig.class})
 class BomiAdminServiceTest {
 
@@ -141,6 +147,43 @@ class BomiAdminServiceTest {
     }
 
     @Test
+    void 탈퇴한_회원의_보유_행은_보유자_목록과_보유자_수에서_빠진다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        own(saveMember("남은회원"), medal);
+        bomiItemOwnershipRepository.save(BomiItemOwnership.builder()
+                .memberId(999_999L)
+                .itemId(medal.getId())
+                .build());
+
+        // when
+        Page<BomiItemOwnerResponse> owners = bomiAdminService.getItemOwners(medal.getId(), PageRequest.of(0, 20));
+        List<BomiItemResponse> items = bomiAdminService.getItems();
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(owners.getTotalElements()).isEqualTo(1);
+            softly.assertThat(items.get(0).ownerCount()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void 보유자_목록은_페이지_요청의_정렬을_무시한다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        own(saveMember("보유회원"), medal);
+
+        // when
+        Page<BomiItemOwnerResponse> owners = bomiAdminService.getItemOwners(
+                medal.getId(),
+                PageRequest.of(0, 20, Sort.by("unknownProperty"))
+        );
+
+        // then
+        assertSoftly(softly -> softly.assertThat(owners.getTotalElements()).isEqualTo(1));
+    }
+
+    @Test
     void 없는_아이템의_보유자를_조회하면_예외가_발생한다() {
         // when & then
         assertThatThrownBy(() -> bomiAdminService.getItemOwners(999L, PageRequest.of(0, 20)))
@@ -172,6 +215,36 @@ class BomiAdminServiceTest {
                     .extracting(BomiItemOwnership::getMemberId)
                     .containsExactlyInAnyOrder(owner.getId(), first.getId(), second.getId());
         });
+    }
+
+    @Test
+    void 필수_슬롯의_특별_아이템은_부여할_수_없다() {
+        // given
+        BomiItem specialTop = saveItem("특별 상의", BomiSlot.TOP, false);
+        Member member = saveMember("회원");
+        GrantBomiItemRequest request = new GrantBomiItemRequest(List.of(member.getId()));
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiAdminService.grantItem(specialTop.getId(), request))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .extracting("errorDetail")
+                    .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+        });
+    }
+
+    @Test
+    void 필수_슬롯의_특별_아이템은_회수할_수_없다() {
+        // given
+        BomiItem specialTop = saveItem("특별 상의", BomiSlot.TOP, false);
+        Member member = saveMember("회원");
+
+        // when & then
+        assertThatThrownBy(() -> bomiAdminService.revokeItem(specialTop.getId(), member.getId()))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
     }
 
     @Test
@@ -212,9 +285,10 @@ class BomiAdminServiceTest {
     void 회수하면_보유를_지우고_착용_중인_슬롯만_비운다() {
         // given
         BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        BomiItem headband = saveItem("VIP 머리띠", BomiSlot.HEAD, false);
         Member member = saveMember("착용회원");
         own(member, medal);
-        Bomi bomi = saveBomi(member, medal.getId(), 8L);
+        Bomi bomi = saveBomi(member, medal.getId(), headband.getId());
 
         // when
         bomiAdminService.revokeItem(medal.getId(), member.getId());
@@ -226,7 +300,7 @@ class BomiAdminServiceTest {
         assertSoftly(softly -> {
             softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
             softly.assertThat(look.getNeckItemId()).isNull();
-            softly.assertThat(look.getHeadItemId()).isEqualTo(8L);
+            softly.assertThat(look.getHeadItemId()).isEqualTo(headband.getId());
             softly.assertThat(look.getHairItemId()).isEqualTo(1L);
         });
     }
@@ -392,6 +466,41 @@ class BomiAdminServiceTest {
     }
 
     @Test
+    void 회원_목록의_페이지_크기는_100을_넘지_않는다() {
+        // given
+        saveMember("회원");
+
+        // when
+        Page<BomiMemberMetricResponse> members = bomiAdminService.getMembers(
+                new BomiMembersRequest(BomiMemberSort.MEDAL_COUNT, null, null),
+                PageRequest.of(0, 500)
+        );
+
+        // then
+        assertSoftly(softly -> softly.assertThat(members.getSize()).isEqualTo(100));
+    }
+
+    @Test
+    void 탈퇴한_회원의_배지는_회원_목록에_나오지_않는다() {
+        // given
+        Member member = saveMember("남은회원");
+        saveRankingBadges(member, "GOLD");
+        bomiBadgeRepository.save(BomiBadge.builder()
+                .memberId(999_999L)
+                .badgeCategory("RANKING")
+                .badgeGrade("GOLD")
+                .build());
+
+        // when
+        Page<BomiMemberMetricResponse> members = getMembers(BomiMemberSort.MEDAL_COUNT, null, null);
+
+        // then
+        assertSoftly(softly -> softly.assertThat(members.getContent())
+                .extracting(BomiMemberMetricResponse::memberId)
+                .containsExactly(member.getId()));
+    }
+
+    @Test
     void 페이지_요청에_정렬이_섞여_와도_지표_순서로_조회한다() {
         // given
         Member one = saveMember("메달1개");
@@ -469,7 +578,13 @@ class BomiAdminServiceTest {
                 .build());
     }
 
-    private void saveImage(BomiItem item, BomiPose pose, BomiImageRole role, String imageUrl, int zIndex) {
+    private void saveImage(
+            BomiItem item,
+            BomiPose pose,
+            BomiImageRole role,
+            String imageUrl,
+            int zIndex
+    ) {
         bomiItemImageRepository.save(BomiItemImage.builder()
                 .itemId(item.getId())
                 .pose(pose)

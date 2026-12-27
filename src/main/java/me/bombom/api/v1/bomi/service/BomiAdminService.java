@@ -79,7 +79,8 @@ public class BomiAdminService {
 
     public Page<BomiItemOwnerResponse> getItemOwners(Long itemId, Pageable pageable) {
         findItem(itemId, "getItemOwners");
-        return bomiItemOwnershipRepository.findOwners(itemId, pageable)
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return bomiItemOwnershipRepository.findOwners(itemId, unsorted)
                 .map(BomiItemOwnerResponse::from);
     }
 
@@ -103,6 +104,7 @@ public class BomiAdminService {
 
     /**
      * 여러 회원에게 한 번에 부여한다. 이미 가진 회원은 건너뛰고, 존재하지 않는 회원이 섞이면 아무에게도 부여하지 않는다.
+     * 동시에 같은 회원에게 부여해 유니크 키가 겹쳐도 실패하지 않게 넣는다. 부여·건너뜀 수는 사전 조회 기준이라, 동시 요청이 겹치면 한쪽 수가 어긋날 수 있다.
      */
     @Transactional
     public GrantBomiItemResponse grantItem(Long itemId, GrantBomiItemRequest request) {
@@ -113,15 +115,12 @@ public class BomiAdminService {
                 .stream()
                 .map(BomiItemOwnership::getMemberId)
                 .toList());
-        List<BomiItemOwnership> newOwnerships = memberIds.stream()
+        List<Long> newOwnerIds = memberIds.stream()
                 .filter(memberId -> isNotIncluded(ownerIds, memberId))
-                .map(memberId -> BomiItemOwnership.builder()
-                        .memberId(memberId)
-                        .itemId(item.getId())
-                        .build())
                 .toList();
-        bomiItemOwnershipRepository.saveAll(newOwnerships);
-        return new GrantBomiItemResponse(newOwnerships.size(), ownerIds.size());
+        LocalDateTime now = LocalDateTime.now(clock);
+        newOwnerIds.forEach(memberId -> bomiItemOwnershipRepository.insertIfAbsent(memberId, item.getId(), now));
+        return new GrantBomiItemResponse(newOwnerIds.size(), ownerIds.size());
     }
 
     /**
@@ -141,6 +140,13 @@ public class BomiAdminService {
                     .addContext(ErrorContextKeys.OPERATION, operation)
                     .addContext("itemId", itemId)
                     .addContext("reason", "기본 아이템은 모든 회원이 가지고 있어 부여·회수할 수 없습니다");
+        }
+        if (item.getSlot().isRequired()) {
+            throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
+                    .addContext(ErrorContextKeys.OPERATION, operation)
+                    .addContext("itemId", itemId)
+                    .addContext("slot", item.getSlot())
+                    .addContext("reason", "필수 슬롯 아이템은 회수할 때 대신 입힐 아이템 규칙이 없어 아직 부여·회수할 수 없습니다");
         }
         return item;
     }

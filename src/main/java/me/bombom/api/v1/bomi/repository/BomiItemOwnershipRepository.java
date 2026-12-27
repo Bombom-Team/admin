@@ -1,5 +1,6 @@
 package me.bombom.api.v1.bomi.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
@@ -14,6 +15,23 @@ public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwner
 
     List<BomiItemOwnership> findAllByItemIdAndMemberIdIn(Long itemId, Collection<Long> memberIds);
 
+    /**
+     * 보유 행을 넣되, 동시에 같은 회원에게 부여해 유니크 키(member_id, item_id)가 겹치면 아무것도 바꾸지 않는다.
+     * INSERT IGNORE는 테스트 DB(H2)가 지원하지 않고 중복 외의 오류까지 삼키므로, 중복만 처리하는 이 문법을 쓴다.
+     * native query라 JPA auditing이 적용되지 않아 created_at, updated_at을 직접 채운다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO bomi_item_ownership (member_id, item_id, created_at, updated_at)
+            VALUES (:memberId, :itemId, :now, :now)
+            ON DUPLICATE KEY UPDATE updated_at = updated_at
+            """, nativeQuery = true)
+    void insertIfAbsent(
+            @Param("memberId") Long memberId,
+            @Param("itemId") Long itemId,
+            @Param("now") LocalDateTime now
+    );
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             DELETE FROM BomiItemOwnership o
@@ -25,6 +43,7 @@ public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwner
     @Query("""
             SELECT o.itemId AS itemId, COUNT(o) AS ownerCount
             FROM BomiItemOwnership o
+            JOIN Member m ON m.id = o.memberId
             GROUP BY o.itemId
             """)
     List<BomiItemOwnerCount> countOwnersByItem();

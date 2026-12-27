@@ -67,7 +67,9 @@ class BomiAdminControllerTest extends ControllerTestSupport {
         given(bomiAdminService.getItemOwners(eq(8L), any(Pageable.class))).willReturn(Page.empty());
 
         // when
-        mockMvc.perform(get("/admin/api/v1/bomi/items/8/owners").param("page", "2").param("size", "10"))
+        mockMvc.perform(get("/admin/api/v1/bomi/items/8/owners")
+                        .param("page", "2")
+                        .param("size", "10"))
                 .andExpect(status().isOk());
 
         // then

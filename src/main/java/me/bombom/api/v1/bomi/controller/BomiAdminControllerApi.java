@@ -1,7 +1,11 @@
 package me.bombom.api.v1.bomi.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,9 +42,15 @@ public interface BomiAdminControllerApi {
             @ApiResponse(responseCode = "200", description = "보유자 조회 성공"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
     })
+    @Parameters({
+            @Parameter(name = "page", in = ParameterIn.QUERY, description = "페이지 번호(0부터)",
+                    schema = @Schema(type = "integer", defaultValue = "0")),
+            @Parameter(name = "size", in = ParameterIn.QUERY, description = "페이지 크기",
+                    schema = @Schema(type = "integer", defaultValue = "20"))
+    })
     Page<BomiItemOwnerResponse> getItemOwners(
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
-            @ParameterObject Pageable pageable
+            @Parameter(hidden = true) Pageable pageable
     );
 
     @Operation(summary = "아이템 부여", description = """
@@ -67,9 +77,15 @@ public interface BomiAdminControllerApi {
             @ApiResponse(responseCode = "200", description = "회원 목록 조회 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 정렬 값", content = @Content)
     })
+    @Parameters({
+            @Parameter(name = "page", in = ParameterIn.QUERY, description = "페이지 번호(0부터)",
+                    schema = @Schema(type = "integer", defaultValue = "0")),
+            @Parameter(name = "size", in = ParameterIn.QUERY, description = "페이지 크기(최대 100)",
+                    schema = @Schema(type = "integer", defaultValue = "20"))
+    })
     Page<BomiMemberMetricResponse> getMembers(
             @ParameterObject BomiMembersRequest request,
-            @ParameterObject Pageable pageable
+            @Parameter(hidden = true) Pageable pageable
     );
 
     @Operation(summary = "아이템 회수", description = """
