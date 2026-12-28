@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface BomiRepository extends JpaRepository<Bomi, Long> {
+public interface BomiRepository extends JpaRepository<Bomi, Long>, CustomBomiRepository {
 
     /**
      * 회원이 이 아이템을 착용 중이면 그 슬롯만 비운다. 특별 아이템은 선택 슬롯(머리·목·등)에만 있다.

@@ -1,6 +1,8 @@
 package me.bombom.api.v1.bomi.service;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -11,14 +13,19 @@ import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
+import me.bombom.api.v1.common.exception.CServerErrorException;
 import me.bombom.api.v1.common.exception.ErrorContextKeys;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.file.dto.StoredFile;
@@ -37,6 +44,8 @@ public class BomiItemAdminService {
     private final BomiItemImageRepository bomiItemImageRepository;
     private final BomiAvifValidator bomiAvifValidator;
     private final BomiImageStorage bomiImageStorage;
+    private final BomiRepository bomiRepository;
+    private final Clock clock;
 
     /**
      * 모든 파일의 AVIF 검사를 끝낸 뒤에 올린다. 하나라도 잘못되면 아무것도 올리지 않는다. 올리는 도중 실패하면 앞서 올린 이미지는 PENDING으로 남아 Lifecycle 규칙이 지운다.
@@ -186,6 +195,48 @@ public class BomiItemAdminService {
                     .addContext("nameLength", length);
         }
         return trimmed;
+    }
+
+    public BomiItemWearerCountResponse getWearerCount(Long itemId) {
+        BomiItem item = bomiItemRepository.findById(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        if (item.getSlot() == BomiSlot.BODY) {
+            return new BomiItemWearerCountResponse(0);
+        }
+        return new BomiItemWearerCountResponse(bomiRepository.countWearers(item.getSlot(), itemId));
+    }
+
+    @Transactional
+    public BomiItemVisibilityResponse changeVisibility(Long itemId, ChangeBomiItemVisibilityRequest request) {
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        if (request.isVisible()) {
+            item.changeVisibility(true);
+            return new BomiItemVisibilityResponse(true, 0);
+        }
+        if (item.isDefault() || item.getSlot() == BomiSlot.BODY) {
+            throw invalid("기본 아이템과 맨몸(BODY)은 비공개로 바꿀 수 없습니다")
+                    .addContext("itemId", itemId);
+        }
+        item.changeVisibility(false);
+        Long replacementItemId = item.getSlot().isRequired() ? findDefaultItemId(item.getSlot()) : null;
+        long redressedCount = bomiRepository.redressWearers(
+                item.getSlot(),
+                itemId,
+                replacementItemId,
+                LocalDateTime.now(clock)
+        );
+        return new BomiItemVisibilityResponse(false, redressedCount);
+    }
+
+    private Long findDefaultItemId(BomiSlot slot) {
+        return bomiItemRepository.findAllVisibleDefaultBySlot(slot)
+                .stream()
+                .findFirst()
+                .map(BomiItem::getId)
+                .orElseThrow(() -> new CServerErrorException(ErrorDetail.INTERNAL_SERVER_ERROR)
+                        .addContext("slot", slot)
+                        .addContext(ErrorContextKeys.REASON, "필수 슬롯에 공개된 기본 아이템이 없어 갈아입힐 수 없습니다"));
     }
 
     private CIllegalArgumentException itemNotFound(Long itemId) {

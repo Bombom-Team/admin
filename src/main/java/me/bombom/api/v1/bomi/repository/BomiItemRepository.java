@@ -26,4 +26,14 @@ public interface BomiItemRepository extends JpaRepository<BomiItem, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM BomiItem i WHERE i.slot = :slot")
     List<BomiItem> findAllBySlotForUpdate(@Param("slot") BomiSlot slot);
+
+    @Query("""
+            SELECT i
+            FROM BomiItem i
+            WHERE i.slot = :slot
+              AND i.isDefault = true
+              AND i.isVisible = true
+            ORDER BY i.id
+            """)
+    List<BomiItem> findAllVisibleDefaultBySlot(@Param("slot") BomiSlot slot);
 }

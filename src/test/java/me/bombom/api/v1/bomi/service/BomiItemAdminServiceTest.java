@@ -17,27 +17,39 @@ import static org.mockito.Mockito.verify;
 import io.awspring.cloud.s3.S3Template;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import me.bombom.api.v1.bomi.domain.Bomi;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
+import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
+import me.bombom.api.v1.bomi.domain.BomiLook;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.common.config.QuerydslConfig;
+import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.CServerErrorException;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.file.dto.StoredFile;
+import me.bombom.api.v1.member.domain.Member;
+import me.bombom.api.v1.member.fixture.MemberFixture;
+import me.bombom.api.v1.member.repository.MemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,7 +64,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = Replace.NONE)
-@Import({BomiItemAdminService.class, BomiAvifValidator.class, QuerydslConfig.class})
+@Import({BomiItemAdminService.class, BomiAvifValidator.class, QuerydslConfig.class, TimeConfig.class})
 class BomiItemAdminServiceTest {
 
     private static final String S3_URL = "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/";
@@ -75,6 +87,15 @@ class BomiItemAdminServiceTest {
 
     @Autowired
     private BomiItemImageRepository bomiItemImageRepository;
+
+    @Autowired
+    private BomiItemOwnershipRepository bomiItemOwnershipRepository;
+
+    @Autowired
+    private BomiRepository bomiRepository;
+
+    @Autowired
+    private MemberRepository memberRepository;
 
     @MockitoBean
     private BomiImageStorage bomiImageStorage;
@@ -412,6 +433,182 @@ class BomiItemAdminServiceTest {
                 .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
     }
 
+    @Test
+    void 착용_인원은_아이템_슬롯의_컬럼만_센다() {
+        // given
+        BomiItem hoodie = saveItem("후드", BomiSlot.TOP, true, false);
+        BomiItem sweater = saveItem("스웨터", BomiSlot.TOP, true, true);
+        saveBomi("후드1", look(hoodie.getId(), null, null));
+        saveBomi("후드2", look(hoodie.getId(), null, null));
+        saveBomi("스웨터", look(sweater.getId(), null, null));
+        saveBomi("목에만_같은_id", look(sweater.getId(), hoodie.getId(), null));
+
+        // when
+        long wearerCount = bomiItemAdminService.getWearerCount(hoodie.getId()).wearerCount();
+
+        // then
+        assertThat(wearerCount).isEqualTo(2);
+    }
+
+    @Test
+    void 맨몸의_착용_인원은_0이다() {
+        // given
+        BomiItem body = saveItem("맨몸", BomiSlot.BODY, true, true);
+        saveBomi("회원", look(1L, body.getId(), body.getId()));
+
+        // when & then
+        assertThat(bomiItemAdminService.getWearerCount(body.getId()).wearerCount()).isZero();
+    }
+
+    @Test
+    void 없는_아이템의_착용_인원을_조회하면_예외가_발생한다() {
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.getWearerCount(999L))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
+    }
+
+    @Test
+    void 필수_슬롯_아이템을_비공개로_바꾸면_입은_회원만_기본_아이템으로_갈아입히고_보유는_남긴다() {
+        // given
+        BomiItem defaultTop = saveItem("기본 스웨터", BomiSlot.TOP, true, true);
+        BomiItem hoodie = saveItem("후드", BomiSlot.TOP, true, false);
+        BomiItem medal = saveItem("메달", BomiSlot.NECK, false, false);
+        Bomi first = saveBomi("후드1", look(hoodie.getId(), medal.getId(), null));
+        Bomi second = saveBomi("후드2", look(hoodie.getId(), null, null));
+        Bomi other = saveBomi("스웨터", look(defaultTop.getId(), null, null));
+        own(first.getMemberId(), hoodie);
+        LocalDateTime firstUpdatedAt = first.getUpdatedAt();
+
+        // when
+        BomiItemVisibilityResponse response = bomiItemAdminService.changeVisibility(
+                hoodie.getId(),
+                new ChangeBomiItemVisibilityRequest(false)
+        );
+
+        // then
+        Bomi redressedFirst = bomiRepository.findById(first.getId()).orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(response.isVisible()).isFalse();
+            softly.assertThat(response.redressedCount()).isEqualTo(2);
+            softly.assertThat(bomiItemRepository.findById(hoodie.getId()).orElseThrow().isVisible()).isFalse();
+            softly.assertThat(redressedFirst.getLook().getTopItemId()).isEqualTo(defaultTop.getId());
+            softly.assertThat(redressedFirst.getLook().getNeckItemId()).isEqualTo(medal.getId());
+            softly.assertThat(redressedFirst.getUpdatedAt()).isAfter(firstUpdatedAt);
+            softly.assertThat(bomiRepository.findById(second.getId()).orElseThrow().getLook().getTopItemId())
+                    .isEqualTo(defaultTop.getId());
+            softly.assertThat(bomiRepository.findById(other.getId()).orElseThrow().getLook().getTopItemId())
+                    .isEqualTo(defaultTop.getId());
+            softly.assertThat(bomiItemOwnershipRepository.count()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void 선택_슬롯_아이템을_비공개로_바꾸면_그_슬롯만_비운다() {
+        // given
+        BomiItem medal = saveItem("메달", BomiSlot.NECK, false, false);
+        BomiItem crown = saveItem("왕관", BomiSlot.HEAD, false, false);
+        Bomi first = saveBomi("메달1", look(5L, medal.getId(), crown.getId()));
+        Bomi second = saveBomi("메달2", look(5L, medal.getId(), null));
+        Bomi other = saveBomi("왕관만", look(5L, null, crown.getId()));
+        own(first.getMemberId(), medal);
+        own(second.getMemberId(), medal);
+
+        // when
+        BomiItemVisibilityResponse response = bomiItemAdminService.changeVisibility(
+                medal.getId(),
+                new ChangeBomiItemVisibilityRequest(false)
+        );
+
+        // then
+        Bomi redressedFirst = bomiRepository.findById(first.getId()).orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(response.redressedCount()).isEqualTo(2);
+            softly.assertThat(redressedFirst.getLook().getNeckItemId()).isNull();
+            softly.assertThat(redressedFirst.getLook().getHeadItemId()).isEqualTo(crown.getId());
+            softly.assertThat(redressedFirst.getLook().getTopItemId()).isEqualTo(5L);
+            softly.assertThat(bomiRepository.findById(second.getId()).orElseThrow().getLook().getNeckItemId()).isNull();
+            softly.assertThat(bomiRepository.findById(other.getId()).orElseThrow().getLook().getHeadItemId())
+                    .isEqualTo(crown.getId());
+            softly.assertThat(bomiItemOwnershipRepository.count()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void 기본_아이템과_맨몸은_비공개로_바꿀_수_없다() {
+        // given
+        BomiItem defaultTop = saveItem("기본 스웨터", BomiSlot.TOP, true, true);
+        BomiItem body = saveItem("맨몸", BomiSlot.BODY, true, false);
+
+        // when & then
+        for (BomiItem item : List.of(defaultTop, body)) {
+            assertThatThrownBy(() -> bomiItemAdminService.changeVisibility(
+                    item.getId(),
+                    new ChangeBomiItemVisibilityRequest(false)
+            ))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .satisfies(e -> assertThat(((CIllegalArgumentException) e).getContext())
+                            .containsEntry("reason", "기본 아이템과 맨몸(BODY)은 비공개로 바꿀 수 없습니다"));
+            assertThat(bomiItemRepository.findById(item.getId()).orElseThrow().isVisible()).isTrue();
+        }
+    }
+
+    @Test
+    void 필수_슬롯에_공개된_기본_아이템이_없으면_서버_오류다() {
+        // given
+        BomiItem hoodie = saveItem("후드", BomiSlot.TOP, true, false);
+
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.changeVisibility(
+                hoodie.getId(),
+                new ChangeBomiItemVisibilityRequest(false)
+        ))
+                .isInstanceOf(CServerErrorException.class);
+    }
+
+    @Test
+    void 없는_아이템의_공개_여부를_바꾸면_예외가_발생한다() {
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.changeVisibility(999L, new ChangeBomiItemVisibilityRequest(true)))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
+    }
+
+    @Test
+    void 비공개_아이템을_공개로_되돌리면_갈아입히지_않는다() {
+        // given
+        BomiItem medal = bomiItemRepository.save(BomiItem.builder()
+                .name("메달")
+                .slot(BomiSlot.NECK)
+                .isBasic(false)
+                .isDefault(false)
+                .isVisible(false)
+                .displayOrder(1)
+                .build());
+        BomiItem visibleCrown = saveItem("왕관", BomiSlot.HEAD, false, false);
+
+        // when
+        BomiItemVisibilityResponse hidden = bomiItemAdminService.changeVisibility(
+                medal.getId(),
+                new ChangeBomiItemVisibilityRequest(true)
+        );
+        BomiItemVisibilityResponse alreadyVisible = bomiItemAdminService.changeVisibility(
+                visibleCrown.getId(),
+                new ChangeBomiItemVisibilityRequest(true)
+        );
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(hidden.isVisible()).isTrue();
+            softly.assertThat(hidden.redressedCount()).isZero();
+            softly.assertThat(bomiItemRepository.findById(medal.getId()).orElseThrow().isVisible()).isTrue();
+            softly.assertThat(alreadyVisible.isVisible()).isTrue();
+            softly.assertThat(alreadyVisible.redressedCount()).isZero();
+        });
+    }
+
     private void assertUploadRejected(BomiSlot slot, List<MultipartFile> files, String reason) {
         assertThatThrownBy(() -> bomiItemAdminService.uploadImages(slot, files))
                 .isInstanceOf(CIllegalArgumentException.class)
@@ -456,6 +653,44 @@ class BomiItemAdminServiceTest {
                 .isBasic(true)
                 .isDefault(false)
                 .displayOrder(displayOrder)
+                .build());
+    }
+
+    private BomiItem saveItem(String name, BomiSlot slot, boolean isBasic, boolean isDefault) {
+        return bomiItemRepository.save(BomiItem.builder()
+                .name(name)
+                .slot(slot)
+                .isBasic(isBasic)
+                .isDefault(isDefault)
+                .displayOrder(1)
+                .build());
+    }
+
+    private Bomi saveBomi(String nickname, BomiLook look) {
+        Member member = memberRepository.save(MemberFixture.createMember(nickname));
+        return bomiRepository.save(Bomi.builder()
+                .memberId(member.getId())
+                .look(look)
+                .build());
+    }
+
+    private BomiLook look(Long topItemId, Long neckItemId, Long headItemId) {
+        return BomiLook.builder()
+                .pose(BomiPose.STANDING)
+                .hairItemId(1L)
+                .faceItemId(3L)
+                .topItemId(topItemId)
+                .bottomItemId(6L)
+                .shoesItemId(7L)
+                .neckItemId(neckItemId)
+                .headItemId(headItemId)
+                .build();
+    }
+
+    private void own(Long memberId, BomiItem item) {
+        bomiItemOwnershipRepository.save(BomiItemOwnership.builder()
+                .memberId(memberId)
+                .itemId(item.getId())
                 .build());
     }
 }

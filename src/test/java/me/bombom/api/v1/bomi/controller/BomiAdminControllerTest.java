@@ -28,11 +28,14 @@ import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.service.BomiAdminService;
 import me.bombom.api.v1.bomi.service.BomiItemAdminService;
@@ -348,6 +351,66 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("name", "금메달"))))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 착용_인원_조회는_200으로_인원을_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.getWearerCount(8L)).willReturn(new BomiItemWearerCountResponse(12));
+
+        // when & then
+        mockMvc.perform(get("/admin/api/v1/bomi/items/8/wearers/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.wearerCount").value(12));
+    }
+
+    @Test
+    void 착용_인원_조회_대상_아이템이_없으면_404() throws Exception {
+        // given
+        given(bomiItemAdminService.getWearerCount(999L)).willThrow(new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(get("/admin/api/v1/bomi/items/999/wearers/count"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 공개_여부_변경은_200으로_공개_여부와_갈아입힌_인원을_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.changeVisibility(eq(8L), any(ChangeBomiItemVisibilityRequest.class)))
+                .willReturn(new BomiItemVisibilityResponse(false, 5));
+
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8/visibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("isVisible", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isVisible").value(false))
+                .andExpect(jsonPath("$.redressedCount").value(5));
+        verify(bomiItemAdminService).changeVisibility(eq(8L), argThat(request -> !request.isVisible()));
+    }
+
+    @Test
+    void 공개_여부_변경_요청에_isVisible이_없으면_400() throws Exception {
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8/visibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).changeVisibility(any(), any());
+    }
+
+    @Test
+    void 기본_아이템을_비공개로_바꾸면_400() throws Exception {
+        // given
+        given(bomiItemAdminService.changeVisibility(eq(1L), any(ChangeBomiItemVisibilityRequest.class)))
+                .willThrow(new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE));
+
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/1/visibility")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("isVisible", false))))
+                .andExpect(status().isBadRequest());
     }
 
     private void assertCreateBadRequest(Map<String, Object> request) throws Exception {

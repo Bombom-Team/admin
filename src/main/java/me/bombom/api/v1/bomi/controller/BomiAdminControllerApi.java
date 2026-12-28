@@ -14,12 +14,15 @@ import jakarta.validation.constraints.Positive;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import org.springdoc.core.annotations.ParameterObject;
@@ -85,6 +88,30 @@ public interface BomiAdminControllerApi {
     void renameItem(
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
             @Valid @RequestBody RenameBomiItemRequest request
+    );
+
+    @Operation(summary = "아이템 착용 인원 조회", description = "이 아이템을 지금 입고 있는 회원 수를 조회합니다. 맨몸(BODY)은 0입니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemWearerCountResponse getWearerCount(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
+    );
+
+    @Operation(summary = "아이템 공개 여부 변경", description = """
+            비공개로 바꾸면 회원 꾸미기 목록에서 빠지고, 입고 있던 회원을 갈아입힙니다.
+            필수 슬롯은 그 슬롯의 기본 아이템으로, 선택 슬롯은 비웁니다. 보유는 그대로 둡니다.
+            기본 아이템과 맨몸(BODY)은 비공개로 바꿀 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템·맨몸을 비공개로 변경, 잘못된 요청 값", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemVisibilityResponse changeVisibility(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody ChangeBomiItemVisibilityRequest request
     );
 
     @Operation(summary = "아이템 보유자 목록 조회", description = "아이템을 부여받은 회원을 부여일 최신순으로 조회합니다.")
