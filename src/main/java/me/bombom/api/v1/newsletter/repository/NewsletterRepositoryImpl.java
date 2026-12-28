@@ -45,7 +45,8 @@ public class NewsletterRepositoryImpl implements CustomNewsletterRepository {
                         newsletterSubscriptionCount.total,
                         newsletterPreviousPolicy.strategy.stringValue(),
                         publicationStatusExpression(suspensionThreshold),
-                        newsletter.suspendedAt))
+                        newsletter.suspendedAt,
+                        newsletter.publicationCountry))
                 .from(newsletter)
                 .join(newsletterDetail).on(newsletter.detailId.eq(newsletterDetail.id))
                 .join(category).on(newsletter.categoryId.eq(category.id))
@@ -85,7 +86,8 @@ public class NewsletterRepositoryImpl implements CustomNewsletterRepository {
                         newsletterPreviousPolicy.recentCount,
                         newsletterPreviousPolicy.exposureRatio,
                         publicationStatusExpression(suspensionThreshold),
-                        newsletter.suspendedAt))
+                        newsletter.suspendedAt,
+                        newsletter.publicationCountry))
                 .from(newsletter)
                 .join(newsletterDetail).on(newsletter.detailId.eq(newsletterDetail.id))
                 .leftJoin(newsletterPreviousPolicy).on(newsletter.id.eq(newsletterPreviousPolicy.newsletterId))

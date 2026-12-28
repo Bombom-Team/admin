@@ -10,6 +10,7 @@ import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+import me.bombom.api.v1.common.validation.ValidCountryCode;
 import me.bombom.api.v1.common.validation.UniqueTranslationLanguages;
 import jakarta.validation.constraints.NotNull;
 
@@ -35,7 +36,9 @@ public record CreateNewsletterRequest(
         int previousExposureRatio,
         @UniqueTranslationLanguages
         @Valid List<@NotNull NewsletterTranslationItem> translations,
-        List<@NotBlank @Email @Size(max = 60) String> verificationEmails
+        List<@NotBlank @Email @Size(max = 60) String> verificationEmails,
+        @ValidCountryCode
+        String publicationCountry
 ) {
     public CreateNewsletterRequest {
         if (email != null) {
@@ -63,6 +66,7 @@ public record CreateNewsletterRequest(
                 .email(email)
                 .categoryId(categoryId)
                 .detailId(detailId)
+                .publicationCountry(publicationCountry)
                 .build();
     }
 

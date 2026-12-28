@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+import me.bombom.api.v1.common.validation.ValidCountryCode;
 import me.bombom.api.v1.common.validation.UniqueTranslationLanguages;
 import jakarta.validation.constraints.NotNull;
 
@@ -32,7 +33,9 @@ public record UpdateNewsletterRequest(
         Integer previousExposureRatio,
         @UniqueTranslationLanguages
         @Valid List<@NotNull NewsletterTranslationPatch> translations,
-        List<@NotBlank @Email @Size(max = 60) String> verificationEmails
+        List<@NotBlank @Email @Size(max = 60) String> verificationEmails,
+        @ValidCountryCode
+        String publicationCountry
 ) {
     public UpdateNewsletterRequest {
         if (email != null) {

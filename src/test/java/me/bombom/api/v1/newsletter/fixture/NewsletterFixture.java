@@ -34,6 +34,7 @@ public class NewsletterFixture {
     public static Newsletter createNewsletter(Long categoryId, Long detailId, String name, String email) {
         return Instancio.of(Newsletter.class)
                 .set(field(Newsletter::getId), null)
+                .set(field(Newsletter::getPublicationCountry), "KR")
                 .set(field(Newsletter::getCategoryId), categoryId)
                 .set(field(Newsletter::getDetailId), detailId)
                 .set(field(Newsletter::getName), name)

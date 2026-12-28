@@ -102,7 +102,8 @@ public class NewsletterService {
                 request.description(),
                 request.imageUrl(),
                 request.email(),
-                categoryId
+                categoryId,
+                request.publicationCountry()
         );
 
         newsletterDetail.update(

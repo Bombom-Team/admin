@@ -56,6 +56,9 @@ public class Newsletter extends BaseEntity {
     @Column
     private LocalDate suspendedAt;
 
+    @Column(nullable = false, length = 2)
+    private String publicationCountry;
+
     @Builder
     public Newsletter(
             Long id,
@@ -66,7 +69,8 @@ public class Newsletter extends BaseEntity {
             @NonNull Long categoryId,
             @NonNull Long detailId,
             NewsletterPublicationStatus status,
-            LocalDate suspendedAt
+            LocalDate suspendedAt,
+            String publicationCountry
     ) {
         this.id = id;
         this.name = name;
@@ -77,6 +81,7 @@ public class Newsletter extends BaseEntity {
         this.detailId = detailId;
         this.status = status != null ? status : NewsletterPublicationStatus.ACTIVE;
         this.suspendedAt = suspendedAt;
+        this.publicationCountry = publicationCountry == null ? "KR" : publicationCountry;
     }
 
     public void updateStatus(NewsletterPublicationStatus status, LocalDate suspendedAt) {
@@ -88,7 +93,17 @@ public class Newsletter extends BaseEntity {
         }
     }
 
-    public void update(String name, String description, String imageUrl, String email, Long categoryId) {
+    public void update(
+            String name,
+            String description,
+            String imageUrl,
+            String email,
+            Long categoryId,
+            String publicationCountry
+    ) {
+        if (publicationCountry != null) {
+            this.publicationCountry = publicationCountry;
+        }
         if (name != null)
             this.name = name;
         if (description != null)

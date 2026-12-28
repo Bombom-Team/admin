@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestStatus;
+import me.bombom.api.v1.newsletterrequest.dto.request.ApproveNewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.RejectNewsletterRequestRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.UpdateNewsletterRequestDraftRequest;
 import me.bombom.api.v1.newsletterrequest.dto.response.ApproveNewsletterRequestResponse;
@@ -45,13 +46,13 @@ public interface NewsletterRequestControllerApi {
     })
     void recollect(Long id);
 
-    @Operation(summary = "뉴스레터 신청 승인", description = "초안 값으로 뉴스레터를 등록하고 신청을 등록 완료로 바꿉니다.")
+    @Operation(summary = "뉴스레터 신청 승인", description = "초안 값으로 뉴스레터를 등록하고 신청을 등록 완료로 바꿉니다. 요청 본문이나 publicationCountry를 생략하면 발행 국가를 대한민국(KR)으로 등록합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "승인 성공"),
-            @ApiResponse(responseCode = "400", description = "초안에 필수 값이 비어 있음", content = @Content),
+            @ApiResponse(responseCode = "400", description = "초안 필수 값 누락 또는 지원하지 않는 발행 국가", content = @Content),
             @ApiResponse(responseCode = "409", description = "이미 처리된 신청", content = @Content)
     })
-    ApproveNewsletterRequestResponse approve(Long id);
+    ApproveNewsletterRequestResponse approve(Long id, ApproveNewsletterRequest request);
 
     @Operation(summary = "뉴스레터 신청 반려", description = "반려 사유를 남기고 신청을 반려합니다.")
     @ApiResponses({
