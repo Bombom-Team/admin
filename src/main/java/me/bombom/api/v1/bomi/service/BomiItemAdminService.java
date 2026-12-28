@@ -65,7 +65,10 @@ public class BomiItemAdminService {
         List<String> objectKeys = toObjectKeys(request.layers());
         objectKeys.forEach(bomiImageStorage::activate);
 
-        int displayOrder = bomiItemRepository.findMaxDisplayOrder(request.slot()) + 1;
+        int displayOrder = bomiItemRepository.findAllBySlotForUpdate(request.slot()).stream()
+                .mapToInt(BomiItem::getDisplayOrder)
+                .max()
+                .orElse(0) + 1;
         BomiItem item = bomiItemRepository.save(BomiItem.builder()
                 .name(name)
                 .slot(request.slot())

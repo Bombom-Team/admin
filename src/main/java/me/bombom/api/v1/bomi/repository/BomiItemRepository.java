@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
@@ -20,8 +21,9 @@ public interface BomiItemRepository extends JpaRepository<BomiItem, Long> {
     Optional<BomiItem> findByIdForUpdate(@Param("id") Long id);
 
     /**
-     * 슬롯 안의 가장 큰 표시 순서. 슬롯에 아이템이 없으면 0이다.
+     * 같은 슬롯에 동시에 아이템을 추가할 때 표시 순서가 겹치지 않도록 슬롯의 아이템 행을 잠그고 읽는다.
      */
-    @Query("SELECT COALESCE(MAX(i.displayOrder), 0) FROM BomiItem i WHERE i.slot = :slot")
-    int findMaxDisplayOrder(@Param("slot") BomiSlot slot);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM BomiItem i WHERE i.slot = :slot")
+    List<BomiItem> findAllBySlotForUpdate(@Param("slot") BomiSlot slot);
 }
