@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestStatus;
+import me.bombom.api.v1.newsletterrequest.dto.request.ApproveNewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.RejectNewsletterRequestRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.UpdateNewsletterRequestDraftRequest;
 import me.bombom.api.v1.newsletterrequest.dto.response.ApproveNewsletterRequestResponse;
@@ -57,8 +58,11 @@ public class NewsletterRequestController implements NewsletterRequestControllerA
 
     @Override
     @PostMapping("/{id}/approve")
-    public ApproveNewsletterRequestResponse approve(@PathVariable Long id) {
-        return newsletterRequestService.approve(id);
+    public ApproveNewsletterRequestResponse approve(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) ApproveNewsletterRequest request
+    ) {
+        return newsletterRequestService.approve(id, request);
     }
 
     @Override

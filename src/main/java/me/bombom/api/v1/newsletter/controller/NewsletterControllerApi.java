@@ -25,7 +25,7 @@ import java.util.List;
 })
 public interface NewsletterControllerApi {
 
-        @Operation(summary = "뉴스레터 생성", description = "새로운 뉴스레터를 등록합니다.")
+        @Operation(summary = "뉴스레터 생성", description = "새로운 뉴스레터를 등록합니다. publicationCountry를 생략하면 발행 국가를 대한민국(KR)으로 등록합니다.")
         @ApiResponses({
                         @ApiResponse(responseCode = "201", description = "뉴스레터 생성 성공"),
                         @ApiResponse(responseCode = "400", description = "잘못된 요청 값", content = @Content)
@@ -46,7 +46,7 @@ public interface NewsletterControllerApi {
         })
         GetNewsletterResponse getNewsletterDetail(@PathVariable Long id);
 
-        @Operation(summary = "뉴스레터 수정", description = "뉴스레터 정보를 수정합니다.")
+        @Operation(summary = "뉴스레터 수정", description = "뉴스레터 정보를 수정합니다. publicationCountry를 생략하면 기존 값을 유지합니다.")
         @ApiResponses({
                         @ApiResponse(responseCode = "200", description = "수정 성공"),
                         @ApiResponse(responseCode = "404", description = "뉴스레터를 찾을 수 없음", content = @Content)

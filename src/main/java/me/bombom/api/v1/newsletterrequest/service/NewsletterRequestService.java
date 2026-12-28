@@ -16,6 +16,7 @@ import me.bombom.api.v1.newsletter.service.NewsletterService;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestDraft;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestStatus;
+import me.bombom.api.v1.newsletterrequest.dto.request.ApproveNewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.RejectNewsletterRequestRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.UpdateNewsletterRequestDraftRequest;
 import me.bombom.api.v1.newsletterrequest.dto.response.ApproveNewsletterRequestResponse;
@@ -77,13 +78,13 @@ public class NewsletterRequestService {
      * 초안 값으로 뉴스레터를 만들고 신청을 등록 완료로 바꾼다. 기존 뉴스레터 생성 로직을 그대로 쓴다.
      */
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ApproveNewsletterRequestResponse approve(Long id) {
+    public ApproveNewsletterRequestResponse approve(Long id, ApproveNewsletterRequest request) {
         NewsletterRequest newsletterRequest = findNewsletterRequest(id);
         validateInProgress(newsletterRequest);
         NewsletterRequestDraft draft = findDraft(id);
         validateRequiredFields(draft);
 
-        Long newsletterId = newsletterService.create(toCreateNewsletterRequest(draft));
+        Long newsletterId = newsletterService.create(toCreateNewsletterRequest(draft, request));
         newsletterRequest.approve(newsletterId);
         return new ApproveNewsletterRequestResponse(newsletterId);
     }
@@ -100,7 +101,7 @@ public class NewsletterRequestService {
         return newsletterRequestRepository.findAllByStatusOrderByIdDesc(status);
     }
 
-    private CreateNewsletterRequest toCreateNewsletterRequest(NewsletterRequestDraft draft) {
+    private CreateNewsletterRequest toCreateNewsletterRequest(NewsletterRequestDraft draft, ApproveNewsletterRequest request) {
         return new CreateNewsletterRequest(
                 draft.getName(),
                 draft.getDescription(),
@@ -117,8 +118,9 @@ public class NewsletterRequestService {
                 0,
                 0,
                 0,
-                java.util.List.of(),
-                java.util.List.of()
+                List.of(),
+                List.of(),
+                request == null ? null : request.publicationCountry()
         );
     }
 

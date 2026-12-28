@@ -12,7 +12,8 @@ public record GetNewsletterSummaryResponse(
         int subscriptionCount,
         String previousStrategy,
         String status,
-        LocalDate suspendedAt
+        LocalDate suspendedAt,
+        String publicationCountry
 ) {
 
     @QueryProjection

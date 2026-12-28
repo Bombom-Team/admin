@@ -19,6 +19,7 @@ import me.bombom.api.v1.newsletterrequest.domain.DraftContent;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestDraft;
 import me.bombom.api.v1.newsletterrequest.domain.NewsletterRequestStatus;
+import me.bombom.api.v1.newsletterrequest.dto.request.ApproveNewsletterRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.RejectNewsletterRequestRequest;
 import me.bombom.api.v1.newsletterrequest.dto.request.UpdateNewsletterRequestDraftRequest;
 import me.bombom.api.v1.newsletterrequest.dto.response.ApproveNewsletterRequestResponse;
@@ -51,6 +52,24 @@ class NewsletterRequestServiceTest {
     private NewsletterRepository newsletterRepository;
 
     @Test
+    void 신청_승인_시_지정한_발행_국가로_뉴스레터를_등록한다() {
+        // given
+        Category category = categoryRepository.save(Category.builder().name("테크").build());
+        NewsletterRequest request = saveRequest("weekly.example.com", NewsletterRequestStatus.REVIEWING);
+        saveCompletedDraft(request.getId(), category.getId(), "weekly@example.com");
+
+        // when
+        ApproveNewsletterRequestResponse response = newsletterRequestService.approve(
+                request.getId(), new ApproveNewsletterRequest("CA")
+        );
+
+        // then
+        Newsletter newsletter = newsletterRepository.findById(response.newsletterId())
+                .orElseThrow();
+        assertThat(newsletter.getPublicationCountry()).isEqualTo("CA");
+    }
+
+    @Test
     void 초안이_완성된_신청을_승인하면_뉴스레터를_만들고_신청을_등록_완료로_바꾼다() {
         // given
         Category category = categoryRepository.save(Category.builder().name("IT/테크").build());
@@ -58,12 +77,13 @@ class NewsletterRequestServiceTest {
         saveCompletedDraft(newsletterRequest.getId(), category.getId(), "news@weeklydev.com");
 
         // when
-        ApproveNewsletterRequestResponse response = newsletterRequestService.approve(newsletterRequest.getId());
+        ApproveNewsletterRequestResponse response = newsletterRequestService.approve(newsletterRequest.getId(), null);
 
         // then
         Newsletter newsletter = newsletterRepository.findById(response.newsletterId()).orElseThrow();
         NewsletterRequest approved = newsletterRequestRepository.findById(newsletterRequest.getId()).orElseThrow();
         assertSoftly(softly -> {
+            softly.assertThat(newsletter.getPublicationCountry()).isEqualTo("KR");
             softly.assertThat(newsletter.getName()).isEqualTo("주간 개발 노트");
             softly.assertThat(newsletter.getEmail()).isEqualTo("news@weeklydev.com");
             softly.assertThat(newsletter.getCategoryId()).isEqualTo(category.getId());
@@ -80,7 +100,7 @@ class NewsletterRequestServiceTest {
         saveCompletedDraft(newsletterRequest.getId(), category.getId(), null);
 
         // when & then
-        assertThatThrownBy(() -> newsletterRequestService.approve(newsletterRequest.getId()))
+        assertThatThrownBy(() -> newsletterRequestService.approve(newsletterRequest.getId(), null))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
                 .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
@@ -95,7 +115,7 @@ class NewsletterRequestServiceTest {
                 .build());
 
         // when & then
-        assertThatThrownBy(() -> newsletterRequestService.approve(newsletterRequest.getId()))
+        assertThatThrownBy(() -> newsletterRequestService.approve(newsletterRequest.getId(), null))
                 .isInstanceOf(CIllegalArgumentException.class)
                 .extracting("errorDetail")
                 .isEqualTo(ErrorDetail.RESOURCE_CONFLICT);

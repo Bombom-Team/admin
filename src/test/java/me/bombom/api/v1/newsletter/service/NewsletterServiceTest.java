@@ -66,18 +66,54 @@ class NewsletterServiceTest {
     private NewsletterSubscriptionCountRepository newsletterSubscriptionCountRepository;
 
     @Test
+    void 발행_국가를_변경하고_다른_필드만_수정해도_목록과_상세에서_유지한다() throws Exception {
+        // given
+        categoryRepository.save(NewsletterFixture.createCategory("테크"));
+        ObjectMapper mapper = new ObjectMapper();
+        CreateNewsletterRequest create = new CreateNewsletterRequest(
+                "Weekly", "설명", "image", "weekly@example.com", "테크",
+                "main", "subscribe", "weekly", "sender", null, null,
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, "GB"
+        );
+        Long id = newsletterService.create(create);
+        GetNewsletterResponse created = newsletterService.getNewsletterDetail(id);
+
+        // when
+        newsletterService.update(id, mapper.readValue("""
+                {"publicationCountry":"US"}
+                """, UpdateNewsletterRequest.class));
+        newsletterService.update(id, mapper.readValue("""
+                {"description":"새 설명"}
+                """, UpdateNewsletterRequest.class));
+        GetNewsletterResponse updated = newsletterService.getNewsletterDetail(id);
+        List<GetNewsletterSummaryResponse> list = newsletterService.getNewsletters(
+                new GetNewslettersRequest(null, null, null, null, null)
+        );
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(created.publicationCountry()).isEqualTo("GB");
+            softly.assertThat(updated.publicationCountry()).isEqualTo("US");
+            softly.assertThat(updated.description()).isEqualTo("새 설명");
+            softly.assertThat(list)
+                    .extracting(GetNewsletterSummaryResponse::publicationCountry)
+                    .containsExactly("US");
+        });
+    }
+
+    @Test
     @DisplayName("기존 발신 이메일과 대소문자만 다른 뉴스레터는 등록할 수 없다.")
     void rejectsDuplicateSenderEmailOnCreate() {
         categoryRepository.save(NewsletterFixture.createCategory("경제"));
         newsletterService.create(new CreateNewsletterRequest(
                 "CFO", "설명", "image", "  editor@example.com ", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, null));
         assertThat(newsletterRepository.findAll().getFirst().getEmail()).isEqualTo("editor@example.com");
         CreateNewsletterRequest duplicate = new CreateNewsletterRequest(
                 "CHO", "설명", "image", " EDITOR@example.com ", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, null);
 
         assertThatThrownBy(() -> newsletterService.create(duplicate))
                 .isInstanceOf(CIllegalArgumentException.class)
@@ -93,11 +129,11 @@ class NewsletterServiceTest {
         newsletterService.create(new CreateNewsletterRequest(
                 "CFO", "설명", "image", "editor@example.com", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, null));
         Long id = newsletterService.create(new CreateNewsletterRequest(
                 "CHO", "설명", "image", "cho@example.com", "경제",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null));
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, null));
         ObjectMapper mapper = new ObjectMapper();
         newsletterService.update(id, mapper.readValue(
                 "{\"email\":\" CHO@example.com \"}", UpdateNewsletterRequest.class));
@@ -118,14 +154,14 @@ class NewsletterServiceTest {
         CreateNewsletterRequest first = new CreateNewsletterRequest(
                 "첫 번째", "설명", "image", "first@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of(" verify@example.com "));
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, List.of(" verify@example.com "), null);
         Long firstId = newsletterService.create(first);
         // 이전에 앞뒤 공백과 함께 저장된 발신 주소를 재현한다.
-        newsletterRepository.findById(firstId).orElseThrow().update(null, null, null, " first@example.com ", null);
+        newsletterRepository.findById(firstId).orElseThrow().update(null, null, null, " first@example.com ", null, null);
         CreateNewsletterRequest second = new CreateNewsletterRequest(
                 "두 번째", "설명", "image", "second@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null);
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, null, null, null);
         Long id = newsletterService.create(second);
         UpdateNewsletterRequest request = new ObjectMapper().readValue(
                 "{\"verificationEmails\":[\"%s\"]}".formatted(email), UpdateNewsletterRequest.class);
@@ -143,13 +179,13 @@ class NewsletterServiceTest {
         newsletterService.create(new CreateNewsletterRequest(
                 "이름", "설명", "image", "test@example.com", "테크",
                 "main", "subscribe", "weekly", "sender", null, null,
-                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, java.util.List.of(new NewsletterTranslationItem("en", "First", "Description"), new NewsletterTranslationItem("ja", "日本語", null)), List.of("Verify@example.com")
+                NewsletterPreviousStrategy.INACTIVE, 0, 0, 0, java.util.List.of(new NewsletterTranslationItem("en", "First", "Description"), new NewsletterTranslationItem("ja", "日本語", null)), List.of("Verify@example.com"), null
         ));
         Long id = newsletterRepository.findAll().getFirst().getId();
 
         newsletterService.update(id, new UpdateNewsletterRequest(
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, java.util.List.of(new ObjectMapper().readValue("{\"language\":\"en\",\"name\":\"Updated\"}", NewsletterTranslationPatch.class)), null
+                null, null, null, null, null, null, java.util.List.of(new ObjectMapper().readValue("{\"language\":\"en\",\"name\":\"Updated\"}", NewsletterTranslationPatch.class)), null, null
         ));
 
         GetNewsletterResponse result = newsletterService.getNewsletterDetail(id);
@@ -200,7 +236,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null, null
+                0, null, null, null
         );
 
         // when
@@ -214,6 +250,7 @@ class NewsletterServiceTest {
 
             Newsletter newsletter = newsletterRepository.findAll().getFirst();
             softly.assertThat(newsletter.getCategoryId()).isEqualTo(category.getId());
+            softly.assertThat(newsletter.getPublicationCountry()).isEqualTo("KR");
         });
     }
 
@@ -236,7 +273,7 @@ class NewsletterServiceTest {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null, null
+                0, null, null, null
         );
 
         // when & then
@@ -443,7 +480,7 @@ class NewsletterServiceTest {
                 me.bombom.api.v1.newsletter.domain.NewsletterPreviousStrategy.FIXED_ONLY,
                 10,
                 null,
-                null, null, null);
+                null, null, null, null);
 
         // when
         newsletterService.update(newsletter.getId(), request);
@@ -472,7 +509,7 @@ class NewsletterServiceTest {
         // given
         UpdateNewsletterRequest request = new UpdateNewsletterRequest(
                 "New Name", null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
 
         // when & then
         assertThatThrownBy(() -> newsletterService.update(999L, request))

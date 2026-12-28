@@ -42,6 +42,26 @@ class NewsletterControllerTest extends ControllerTestSupport {
     protected NewsletterService newsletterService;
 
     @Test
+    void 지원하지_않는_발행_국가로_등록하거나_수정하면_거절한다() throws Exception {
+        // given
+        String body = """
+                {"name":"Weekly","description":"설명","imageUrl":"image","email":"weekly@example.com",
+                 "category":"테크","mainPageUrl":"main","subscribeUrl":"sub","issueCycle":"weekly",
+                 "sender":"sender","publicationCountry":"ZZ"}
+                """;
+
+        // when & then
+        mockMvc.perform(post("/admin/api/v1/newsletters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/admin/api/v1/newsletters/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void duplicateTranslationLanguageReturnsBadRequest() throws Exception {
         String body = """
                 {"name":"value","description":"value","imageUrl":"value","email":"value","category":"value","mainPageUrl":"value","subscribeUrl":"value","issueCycle":"value","sender":"value",
@@ -72,7 +92,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null, null
+                0, null, null, null
         );
 
         doReturn(1L).when(newsletterService).create(any(CreateNewsletterRequest.class));
@@ -104,7 +124,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 NewsletterPreviousStrategy.INACTIVE,
                 0,
                 0,
-                0, null, null
+                0, null, null, null
         );
 
         doThrow(new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
@@ -126,9 +146,9 @@ class NewsletterControllerTest extends ControllerTestSupport {
     void getNewsletters_success() throws Exception {
         // given
         GetNewsletterSummaryResponse response1 = new GetNewsletterSummaryResponse(
-                1L, "뉴스레터1", "img1", "테크", "매주", 10, "INACTIVE", "ACTIVE", null);
+                1L, "뉴스레터1", "img1", "테크", "매주", 10, "INACTIVE", "ACTIVE", null, "KR");
         GetNewsletterSummaryResponse response2 = new GetNewsletterSummaryResponse(
-                2L, "뉴스레터2", "img2", "경제", "격주", 20, "INACTIVE", "ACTIVE", null);
+                2L, "뉴스레터2", "img2", "경제", "격주", 20, "INACTIVE", "ACTIVE", null, "KR");
 
         given(newsletterService.getNewsletters(any(GetNewslettersRequest.class)))
                 .willReturn(List.of(response1, response2));
@@ -166,7 +186,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 0,
                 0,
                 "ACTIVE",
-                null);
+                null, "KR");
 
         given(newsletterService.getNewsletterDetail(1L))
                 .willReturn(response);
@@ -216,7 +236,7 @@ class NewsletterControllerTest extends ControllerTestSupport {
                 null,
                 null,
                 null,
-                null, null, null);
+                null, null, null, null);
 
         doNothing().when(newsletterService).update(1L, request);
 
