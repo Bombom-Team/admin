@@ -14,6 +14,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.time.Duration;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -24,6 +25,10 @@ public class SecurityConfig {
 
     @Value("${server.servlet.session.cookie.domain}")
     private String cookieDomain;
+
+    // 설정 파일에 적은 admin 프론트 Origin만 허용한다. 값이 없으면 어떤 Origin도 허용하지 않는다
+    @Value("${cors.allowed-origin-patterns:}")
+    private List<String> allowedOriginPatterns;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -47,7 +52,8 @@ public class SecurityConfig {
         serializer.setDomainName(cookieDomain);
         serializer.setUseHttpOnlyCookie(true);
         serializer.setUseSecureCookie(true);
-        serializer.setSameSite("None");
+        // 세션을 발급하는 app 서버와 같은 Lax로 맞춘다. 다른 사이트에서 보낸 요청에는 세션 쿠키가 실리지 않는다
+        serializer.setSameSite("Lax");
         serializer.setCookiePath("/");
         serializer.setCookieMaxAge((int) cookieMaxAge.getSeconds());
         return serializer;
@@ -56,7 +62,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.addAllowedOriginPattern("*"); // 모든 origin 허용, 필요에 따라 특정 origin으로 변경 가능
+        configuration.setAllowedOriginPatterns(allowedOriginPatterns);
         configuration.addAllowedMethod("*");
         configuration.addAllowedHeader("*"); // 모든 헤더 허용
         configuration.setAllowCredentials(true);
