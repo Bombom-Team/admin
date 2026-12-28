@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -17,21 +16,31 @@ import io.awspring.cloud.s3.S3Template;
 import java.io.IOException;
 import java.io.InputStream;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.CServerErrorException;
+import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.file.dto.StoredFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 
 class BomiImageStorageTest {
 
     private static final String BUCKET = "bombom-bomi";
     private static final String REGION = "ap-northeast-2";
+    private static final String ITEMS_URL = "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/";
 
     private final S3Template s3Template = mock(S3Template.class);
-    private final BomiImageStorage storage = new BomiImageStorage(s3Template, BUCKET, REGION);
+    private final S3Client s3Client = mock(S3Client.class);
+    private final BomiImageStorage storage = new BomiImageStorage(s3Template, s3Client, BUCKET, REGION);
 
     @Test
-    void 슬롯_소문자와_UUID로_키를_만들어_AVIF_메타데이터와_함께_그대로_올리고_S3_공개_URL을_준다() throws IOException {
+    void 슬롯_소문자와_UUID로_키를_만들어_PENDING_태그와_AVIF_메타데이터를_붙여_그대로_올리고_S3_공개_URL을_준다()
+            throws IOException {
         // given
         byte[] content = {1, 2, 3, 4};
         ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
@@ -45,12 +54,13 @@ class BomiImageStorageTest {
         verify(s3Template).upload(eq(BUCKET), keyCaptor.capture(), streamCaptor.capture(), metadataCaptor.capture());
         String objectKey = keyCaptor.getValue();
         byte[] uploaded = streamCaptor.getValue().readAllBytes();
+        ObjectMetadata metadata = metadataCaptor.getValue();
         assertSoftly(softly -> {
             softly.assertThat(objectKey).matches("items/head-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.avif");
             softly.assertThat(uploaded).containsExactly(content);
-            softly.assertThat(metadataCaptor.getValue().getContentType()).isEqualTo("image/avif");
-            softly.assertThat(metadataCaptor.getValue().getCacheControl())
-                    .isEqualTo("public, max-age=31536000, immutable");
+            softly.assertThat(metadata.getContentType()).isEqualTo("image/avif");
+            softly.assertThat(metadata.getCacheControl()).isEqualTo("public, max-age=31536000, immutable");
+            softly.assertThat(metadata.getTagging()).isEqualTo("status=PENDING");
             softly.assertThat(storedFile.objectKey()).isEqualTo(objectKey);
             softly.assertThat(storedFile.fileUrl())
                     .isEqualTo("https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/" + objectKey);
@@ -79,23 +89,67 @@ class BomiImageStorageTest {
     }
 
     @Test
-    void 키로_이미지를_지운다() {
+    void 활성화하면_태그를_status_ACTIVE_하나로_바꾼다() {
+        // given
+        ArgumentCaptor<PutObjectTaggingRequest> captor = ArgumentCaptor.forClass(PutObjectTaggingRequest.class);
+
         // when
-        storage.delete("items/top-abc.avif");
+        storage.activate("items/top-abc.avif");
 
         // then
-        verify(s3Template).deleteObject(BUCKET, "items/top-abc.avif");
+        verify(s3Client).putObjectTagging(captor.capture());
+        PutObjectTaggingRequest request = captor.getValue();
+        assertSoftly(softly -> {
+            softly.assertThat(request.bucket()).isEqualTo(BUCKET);
+            softly.assertThat(request.key()).isEqualTo("items/top-abc.avif");
+            softly.assertThat(request.tagging().tagSet())
+                    .singleElement()
+                    .satisfies(tag -> {
+                        softly.assertThat(tag.key()).isEqualTo("status");
+                        softly.assertThat(tag.value()).isEqualTo("ACTIVE");
+                    });
+        });
     }
 
     @Test
-    void 삭제가_실패하면_외부_연동_예외를_던진다() {
+    void 태그_변경이_실패하면_외부_연동_예외를_던진다() {
         // given
-        willThrow(new S3Exception("삭제 실패", new RuntimeException()))
-                .given(s3Template)
-                .deleteObject(BUCKET, "items/top-abc.avif");
+        given(s3Client.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .willThrow(software.amazon.awssdk.services.s3.model.S3Exception.builder()
+                        .message("태그 변경 실패")
+                        .build());
 
         // when & then
-        assertThatThrownBy(() -> storage.delete("items/top-abc.avif"))
+        assertThatThrownBy(() -> storage.activate("items/top-abc.avif"))
                 .isInstanceOf(CServerErrorException.class);
+    }
+
+    @Test
+    void 봄이_버킷_items_URL에서_키를_꺼낸다() {
+        // when
+        String objectKey = storage.toObjectKey(ITEMS_URL + "top-1b7c.avif");
+
+        // then
+        assertThat(objectKey).isEqualTo("items/top-1b7c.avif");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+            "https://other-bucket.s3.ap-northeast-2.amazonaws.com/items/top-1b7c.avif",
+            "https://bombom-bomi.s3.us-east-1.amazonaws.com/items/top-1b7c.avif",
+            "http://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/top-1b7c.avif",
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/badges/top-1b7c.avif",
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/",
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/old/top-1b7c.avif",
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/top-1b7c.avif?versionId=1",
+            "https://cdn.bombom.me/items/top-1b7c.avif"
+    })
+    void 봄이_버킷_items_바로_아래가_아닌_URL은_거절한다(String imageUrl) {
+        // when & then
+        assertThatThrownBy(() -> storage.toObjectKey(imageUrl))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
     }
 }

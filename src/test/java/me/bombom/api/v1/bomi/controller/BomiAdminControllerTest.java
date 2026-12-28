@@ -1,27 +1,38 @@
 package me.bombom.api.v1.bomi.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.service.BomiAdminService;
+import me.bombom.api.v1.bomi.service.BomiItemAdminService;
 import me.bombom.api.v1.common.support.ControllerTestSupport;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,13 +40,19 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @WebMvcTest(controllers = BomiAdminController.class)
 class BomiAdminControllerTest extends ControllerTestSupport {
 
+    private static final String ITEMS_URL = "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/";
+
     @MockitoBean
     private BomiAdminService bomiAdminService;
+
+    @MockitoBean
+    private BomiItemAdminService bomiItemAdminService;
 
     @Test
     void 아이템_목록_조회() throws Exception {
@@ -156,5 +173,154 @@ class BomiAdminControllerTest extends ControllerTestSupport {
         mockMvc.perform(delete("/admin/api/v1/bomi/items/8/owners/3"))
                 .andExpect(status().isNoContent());
         verify(bomiAdminService).revokeItem(8L, 3L);
+    }
+
+    @Test
+    void 이미지_업로드는_slot과_images_파트를_받아_201로_URL을_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.uploadImages(eq(BomiSlot.FACE), anyList()))
+                .willReturn(new BomiImageUploadResponse(List.of(ITEMS_URL + "face-a.avif", ITEMS_URL + "face-b.avif")));
+
+        // when & then
+        mockMvc.perform(multipart("/admin/api/v1/bomi/items/images")
+                        .file(imagePart("face.avif"))
+                        .file(imagePart("face-blink.avif"))
+                        .param("slot", "FACE")
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.imageUrls[0]").value(ITEMS_URL + "face-a.avif"))
+                .andExpect(jsonPath("$.imageUrls[1]").value(ITEMS_URL + "face-b.avif"));
+        verify(bomiItemAdminService).uploadImages(eq(BomiSlot.FACE), argThat(images -> images.size() == 2));
+    }
+
+    @Test
+    void 이미지_업로드에_images_파트가_없으면_빈_목록_대신_null로_서비스에_넘긴다() throws Exception {
+        // when
+        mockMvc.perform(multipart("/admin/api/v1/bomi/items/images")
+                .param("slot", "TOP")
+                .with(csrf()));
+
+        // then
+        verify(bomiItemAdminService).uploadImages(eq(BomiSlot.TOP), isNull());
+    }
+
+    @Test
+    void 이미지_업로드의_slot이_없거나_잘못되면_400() throws Exception {
+        // when & then
+        mockMvc.perform(multipart("/admin/api/v1/bomi/items/images")
+                        .file(imagePart("top.avif"))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/admin/api/v1/bomi/items/images")
+                        .file(imagePart("top.avif"))
+                        .param("slot", "CAPE")
+                        .with(csrf()))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).uploadImages(any(), any());
+    }
+
+    @Test
+    void 아이템_추가는_JSON을_받아_201로_응답한다() throws Exception {
+        // given
+        ArgumentCaptor<CreateBomiItemRequest> captor = ArgumentCaptor.forClass(CreateBomiItemRequest.class);
+        given(bomiItemAdminService.createItem(any(CreateBomiItemRequest.class)))
+                .willReturn(new BomiItemResponse(
+                        21L,
+                        "웃는 얼굴",
+                        BomiSlot.FACE,
+                        true,
+                        false,
+                        true,
+                        4,
+                        List.of(ITEMS_URL + "face-a.avif"),
+                        0L
+                ));
+        Map<String, Object> request = Map.of(
+                "name", "웃는 얼굴",
+                "slot", "FACE",
+                "isBasic", true,
+                "layers", List.of(
+                        Map.of("imageUrl", ITEMS_URL + "face-a.avif", "zIndex", 60, "role", "BASE"),
+                        Map.of("imageUrl", ITEMS_URL + "face-b.avif", "zIndex", 61, "role", "BLINK")
+                )
+        );
+
+        // when
+        mockMvc.perform(post("/admin/api/v1/bomi/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(21L))
+                .andExpect(jsonPath("$.slot").value("FACE"))
+                .andExpect(jsonPath("$.isVisible").value(true))
+                .andExpect(jsonPath("$.displayOrder").value(4))
+                .andExpect(jsonPath("$.previewImageUrls[0]").value(ITEMS_URL + "face-a.avif"));
+
+        // then
+        verify(bomiItemAdminService).createItem(captor.capture());
+        CreateBomiItemRequest captured = captor.getValue();
+        assertThat(captured.name()).isEqualTo("웃는 얼굴");
+        assertThat(captured.slot()).isEqualTo(BomiSlot.FACE);
+        assertThat(captured.isBasic()).isTrue();
+        assertThat(captured.layers())
+                .extracting(CreateBomiItemRequest.Layer::imageUrl, CreateBomiItemRequest.Layer::zIndex, CreateBomiItemRequest.Layer::role)
+                .containsExactly(
+                        tuple(ITEMS_URL + "face-a.avif", 60, BomiImageRole.BASE),
+                        tuple(ITEMS_URL + "face-b.avif", 61, BomiImageRole.BLINK)
+                );
+    }
+
+    @Test
+    void 아이템_추가_요청의_이름이_비면_400() throws Exception {
+        assertCreateBadRequest(Map.of(
+                "name", " ",
+                "slot", "HEAD",
+                "isBasic", false,
+                "layers", List.of(Map.of("imageUrl", ITEMS_URL + "crown.avif", "zIndex", 80, "role", "BASE"))
+        ));
+    }
+
+    @Test
+    void 아이템_추가_요청의_imageUrl이_없으면_400() throws Exception {
+        assertCreateBadRequest(Map.of(
+                "name", "왕관",
+                "slot", "HEAD",
+                "isBasic", false,
+                "layers", List.of(Map.of("zIndex", 80, "role", "BASE"))
+        ));
+    }
+
+    @Test
+    void 아이템_추가_요청의_레이어가_4개를_넘으면_400() throws Exception {
+        List<Map<String, Object>> layers = IntStream.rangeClosed(1, 5)
+                .mapToObj(index -> Map.<String, Object>of(
+                        "imageUrl", ITEMS_URL + "top-" + index + ".avif",
+                        "zIndex", 30 + index,
+                        "role", "BASE"
+                ))
+                .toList();
+        assertCreateBadRequest(Map.of("name", "겹겹 상의", "slot", "TOP", "isBasic", true, "layers", layers));
+    }
+
+    @Test
+    void 아이템_추가_요청의_슬롯_값이_잘못되면_400() throws Exception {
+        assertCreateBadRequest(Map.of(
+                "name", "망토",
+                "slot", "CAPE",
+                "isBasic", false,
+                "layers", List.of(Map.of("imageUrl", ITEMS_URL + "cape.avif", "zIndex", 45, "role", "BASE"))
+        ));
+    }
+
+    private void assertCreateBadRequest(Map<String, Object> request) throws Exception {
+        mockMvc.perform(post("/admin/api/v1/bomi/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).createItem(any());
+    }
+
+    private MockMultipartFile imagePart(String filename) {
+        return new MockMultipartFile("images", filename, "image/avif", new byte[] {1, 2, 3});
     }
 }
