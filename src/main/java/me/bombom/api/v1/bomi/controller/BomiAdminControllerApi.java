@@ -12,10 +12,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
+import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import org.springdoc.core.annotations.ParameterObject;
@@ -23,19 +31,99 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
-@Tag(name = "Bomi", description = "봄이 아이템 부여·회수 API")
+@Tag(name = "Bomi", description = "봄이 아이템 추가·부여·회수 API")
 @ApiResponses({
         @ApiResponse(responseCode = "401", description = "인증 실패 (로그인 필요)", content = @Content),
         @ApiResponse(responseCode = "403", description = "권한 없음", content = @Content)
 })
 public interface BomiAdminControllerApi {
 
-    @Operation(summary = "봄이 아이템 목록 조회", description = "전체 아이템과 STANDING 대표 이미지, 보유자 수를 id 순으로 조회합니다.")
+    @Operation(summary = "봄이 아이템 목록 조회", description = """
+            전체 아이템(비공개 포함)과 STANDING 대표 이미지·레이어 이미지(images), 보유자 수, 공개 여부, 표시 순서를 조회합니다.
+            슬롯(HAIR, FACE, TOP, BOTTOM, SHOES, HEAD, NECK, BACK, BODY 순) → 표시 순서 → id 순으로 정렬합니다.
+            """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "목록 조회 성공")
     })
     List<BomiItemResponse> getItems();
+
+    @Operation(summary = "봄이 아이템 이미지 업로드", description = """
+            아이템 추가 전에 레이어 이미지를 올립니다. multipart/form-data로 slot과 images(1~4개)를 보냅니다.
+            이미지는 900×1230 AVIF, 파일당 1MB 이하여야 하고, 하나라도 맞지 않으면 아무것도 올리지 않습니다.
+            서버는 리사이즈하지 않고 그대로 올립니다. 응답 URL은 요청한 파일 순서이고, 아이템 추가의 layers[].imageUrl로 씁니다.
+            아이템 추가에 쓰이지 않은 이미지는 하루 뒤 자동으로 지워집니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "업로드 성공"),
+            @ApiResponse(responseCode = "400", description = "BODY 슬롯, 이미지 개수, 900×1230 AVIF가 아닌 이미지", content = @Content),
+            @ApiResponse(responseCode = "500", description = "이미지 업로드 실패", content = @Content)
+    })
+    BomiImageUploadResponse uploadItemImages(
+            @Parameter(description = "착용 슬롯(이미지 파일 이름에 쓰인다). BODY 불가") @RequestParam("slot") BomiSlot slot,
+            @RequestPart("images") List<MultipartFile> images
+    );
+
+    @Operation(summary = "봄이 아이템 추가", description = """
+            이미지 업로드 API로 올린 이미지 URL로 아이템을 추가합니다.
+            규칙: BODY 슬롯 불가, 레이어 1~4개, 한 아이템 안 zIndex·imageUrl 중복 불가, BLINK는 FACE에서만, BASE 1개 이상,
+            특별 아이템(isBasic=false)은 HEAD·NECK·BACK만, imageUrl은 봄이 버킷 items/ 이미지여야 합니다.
+            추가한 아이템은 바로 공개되고, 그 슬롯의 맨 뒤 표시 순서를 받습니다. 응답은 목록 조회와 같은 형식입니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "추가 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청 값, 규칙 위반, 봄이 버킷이 아닌 이미지 URL", content = @Content),
+            @ApiResponse(responseCode = "500", description = "이미지 상태 변경 실패", content = @Content)
+    })
+    BomiItemResponse createItem(@Valid @RequestBody CreateBomiItemRequest request);
+
+    @Operation(summary = "봄이 아이템 순서 변경", description = """
+            한 슬롯의 아이템 표시 순서를 itemIds 순서대로 1부터 다시 매깁니다.
+            itemIds에는 그 슬롯의 모든 아이템(비공개 포함)이 빠짐·중복 없이 있어야 합니다. 맨몸(BODY)은 불가합니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "BODY 슬롯, 슬롯의 아이템 목록과 다른 itemIds", content = @Content)
+    })
+    void reorderItems(@Valid @RequestBody BomiItemOrderRequest request);
+
+    @Operation(summary = "봄이 아이템 이름 수정", description = "앞뒤 공백을 뺀 1~50자로 이름을 바꿉니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "수정 성공"),
+            @ApiResponse(responseCode = "400", description = "빈 이름 또는 50자 초과", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    void renameItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody RenameBomiItemRequest request
+    );
+
+    @Operation(summary = "아이템 착용 인원 조회", description = "이 아이템을 지금 입고 있는 회원 수를 조회합니다. 맨몸(BODY)은 0입니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemWearerCountResponse getWearerCount(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
+    );
+
+    @Operation(summary = "아이템 공개 여부 변경", description = """
+            비공개로 바꾸면 회원 꾸미기 목록에서 빠지고, 입고 있던 회원을 갈아입힙니다.
+            필수 슬롯은 그 슬롯의 기본 아이템으로, 선택 슬롯은 비웁니다. 보유는 그대로 둡니다.
+            기본 아이템과 맨몸(BODY)은 비공개로 바꿀 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템·맨몸을 비공개로 변경, 잘못된 요청 값", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemVisibilityResponse changeVisibility(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody ChangeBomiItemVisibilityRequest request
+    );
 
     @Operation(summary = "아이템 보유자 목록 조회", description = "아이템을 부여받은 회원을 부여일 최신순으로 조회합니다.")
     @ApiResponses({

@@ -1,7 +1,6 @@
 package me.bombom.api.v1.bomi.repository;
 
 import java.util.List;
-import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,11 +16,7 @@ public interface BomiItemImageRepository extends JpaRepository<BomiItemImage, Lo
             SELECT i
             FROM BomiItemImage i
             WHERE i.pose = :pose
-              AND i.role = :role
             ORDER BY i.zIndex
             """)
-    List<BomiItemImage> findAllByPoseAndRoleOrderedByZIndex(
-            @Param("pose") BomiPose pose,
-            @Param("role") BomiImageRole role
-    );
+    List<BomiItemImage> findAllByPoseOrderedByZIndex(@Param("pose") BomiPose pose);
 }

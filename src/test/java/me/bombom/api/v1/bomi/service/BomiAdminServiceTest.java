@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.time.Clock;
@@ -92,7 +93,7 @@ class BomiAdminServiceTest {
     private EntityManager entityManager;
 
     @Test
-    void 아이템_목록_조회_시_STANDING_기본_이미지와_보유자_수를_준다() {
+    void 아이템_목록_조회_시_STANDING_기본_이미지와_모든_레이어_이미지와_보유자_수를_준다() {
         // given
         BomiItem sweater = saveItem("기본 연두 스웨터", BomiSlot.TOP, true);
         BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
@@ -115,8 +116,41 @@ class BomiAdminServiceTest {
             softly.assertThat(items.get(0).ownerCount()).isZero();
             softly.assertThat(items.get(0).isBasic()).isTrue();
             softly.assertThat(items.get(1).previewImageUrls()).containsExactly("medal");
+            softly.assertThat(items.get(1).images())
+                    .extracting(BomiItemResponse.Image::imageUrl, BomiItemResponse.Image::zIndex, BomiItemResponse.Image::role)
+                    .containsExactly(
+                            tuple("medal", 70, BomiImageRole.BASE),
+                            tuple("medal-blink", 71, BomiImageRole.BLINK)
+                    );
+            softly.assertThat(items.get(0).images())
+                    .extracting(BomiItemResponse.Image::zIndex)
+                    .containsExactly(30, 40);
             softly.assertThat(items.get(1).ownerCount()).isEqualTo(2);
             softly.assertThat(items.get(1).slot()).isEqualTo(BomiSlot.NECK);
+        });
+    }
+
+    @Test
+    void 아이템_목록은_슬롯_선언_순서_표시_순서_id_순이고_공개_여부와_표시_순서를_준다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false, true, 1);
+        BomiItem hoodie = saveItem("주황 후드", BomiSlot.TOP, true, false, 2);
+        BomiItem sweater = saveItem("연두 스웨터", BomiSlot.TOP, true, true, 1);
+        BomiItem knit = saveItem("반집업 니트", BomiSlot.TOP, true, true, 2);
+        BomiItem hair = saveItem("단발", BomiSlot.HAIR, true, true, 1);
+
+        // when
+        List<BomiItemResponse> items = bomiAdminService.getItems();
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(items)
+                    .extracting(BomiItemResponse::id)
+                    .containsExactly(hair.getId(), sweater.getId(), hoodie.getId(), knit.getId(), medal.getId());
+            softly.assertThat(items.get(2).isVisible()).isFalse();
+            softly.assertThat(items.get(2).displayOrder()).isEqualTo(2);
+            softly.assertThat(items.get(1).isVisible()).isTrue();
+            softly.assertThat(items.get(1).displayOrder()).isEqualTo(1);
         });
     }
 
@@ -575,6 +609,25 @@ class BomiAdminServiceTest {
                 .slot(slot)
                 .isBasic(isBasic)
                 .isDefault(isBasic)
+                .isVisible(true)
+                .displayOrder(1)
+                .build());
+    }
+
+    private BomiItem saveItem(
+            String name,
+            BomiSlot slot,
+            boolean isBasic,
+            boolean isVisible,
+            int displayOrder
+    ) {
+        return bomiItemRepository.save(BomiItem.builder()
+                .name(name)
+                .slot(slot)
+                .isBasic(isBasic)
+                .isDefault(false)
+                .isVisible(isVisible)
+                .displayOrder(displayOrder)
                 .build());
     }
 
