@@ -106,7 +106,7 @@ public class BomiItemAdminService {
     @Transactional
     public void renameItem(Long itemId, RenameBomiItemRequest request) {
         String name = normalizeName(request.name());
-        BomiItem item = bomiItemRepository.findById(itemId)
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> itemNotFound(itemId));
         item.rename(name);
     }
