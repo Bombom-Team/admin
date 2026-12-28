@@ -121,6 +121,30 @@ class BomiAdminServiceTest {
     }
 
     @Test
+    void 아이템_목록은_슬롯_선언_순서_표시_순서_id_순이고_공개_여부와_표시_순서를_준다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false, true, 1);
+        BomiItem hoodie = saveItem("주황 후드", BomiSlot.TOP, true, false, 2);
+        BomiItem sweater = saveItem("연두 스웨터", BomiSlot.TOP, true, true, 1);
+        BomiItem knit = saveItem("반집업 니트", BomiSlot.TOP, true, true, 2);
+        BomiItem hair = saveItem("단발", BomiSlot.HAIR, true, true, 1);
+
+        // when
+        List<BomiItemResponse> items = bomiAdminService.getItems();
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(items)
+                    .extracting(BomiItemResponse::id)
+                    .containsExactly(hair.getId(), sweater.getId(), hoodie.getId(), knit.getId(), medal.getId());
+            softly.assertThat(items.get(2).isVisible()).isFalse();
+            softly.assertThat(items.get(2).displayOrder()).isEqualTo(2);
+            softly.assertThat(items.get(1).isVisible()).isTrue();
+            softly.assertThat(items.get(1).displayOrder()).isEqualTo(1);
+        });
+    }
+
+    @Test
     void 보유자_목록은_부여일_최신순이고_착용_여부를_준다() {
         // given
         BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
@@ -575,6 +599,23 @@ class BomiAdminServiceTest {
                 .slot(slot)
                 .isBasic(isBasic)
                 .isDefault(isBasic)
+                .build());
+    }
+
+    private BomiItem saveItem(
+            String name,
+            BomiSlot slot,
+            boolean isBasic,
+            boolean isVisible,
+            int displayOrder
+    ) {
+        return bomiItemRepository.save(BomiItem.builder()
+                .name(name)
+                .slot(slot)
+                .isBasic(isBasic)
+                .isDefault(false)
+                .isVisible(isVisible)
+                .displayOrder(displayOrder)
                 .build());
     }
 

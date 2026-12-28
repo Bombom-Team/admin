@@ -31,7 +31,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 })
 public interface BomiAdminControllerApi {
 
-    @Operation(summary = "봄이 아이템 목록 조회", description = "전체 아이템과 STANDING 대표 이미지, 보유자 수를 id 순으로 조회합니다.")
+    @Operation(summary = "봄이 아이템 목록 조회", description = """
+            전체 아이템(비공개 포함)과 STANDING 대표 이미지, 보유자 수, 공개 여부, 표시 순서를 조회합니다.
+            슬롯(HAIR, FACE, TOP, BOTTOM, SHOES, HEAD, NECK, BACK, BODY 순) → 표시 순서 → id 순으로 정렬합니다.
+            """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "목록 조회 성공")
     })

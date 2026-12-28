@@ -23,6 +23,12 @@ public record BomiItemResponse(
         @Schema(description = "꾸민 적 없는 회원에게 보여 주는 아이템인지", requiredMode = RequiredMode.REQUIRED)
         boolean isDefault,
 
+        @Schema(description = "회원 꾸미기 목록에 보이는지. 비공개 아이템은 새로 입을 수 없다", requiredMode = RequiredMode.REQUIRED)
+        boolean isVisible,
+
+        @Schema(description = "같은 슬롯 안에서 보이는 순서(1부터)", requiredMode = RequiredMode.REQUIRED)
+        int displayOrder,
+
         @Schema(description = "STANDING 포즈의 기본 레이어 이미지(겹치는 순서)", requiredMode = RequiredMode.REQUIRED)
         List<String> previewImageUrls,
 
@@ -37,6 +43,8 @@ public record BomiItemResponse(
                 item.getSlot(),
                 item.isBasic(),
                 item.isDefault(),
+                item.isVisible(),
+                item.getDisplayOrder(),
                 previewImageUrls,
                 ownerCount
         );

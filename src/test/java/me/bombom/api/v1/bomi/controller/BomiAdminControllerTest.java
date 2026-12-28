@@ -46,6 +46,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 BomiSlot.HEAD,
                 false,
                 false,
+                false,
+                2,
                 List.of("headband.avif"),
                 3L
         )));
@@ -56,6 +58,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$[0].id").value(8L))
                 .andExpect(jsonPath("$[0].slot").value("HEAD"))
                 .andExpect(jsonPath("$[0].isBasic").value(false))
+                .andExpect(jsonPath("$[0].isVisible").value(false))
+                .andExpect(jsonPath("$[0].displayOrder").value(2))
                 .andExpect(jsonPath("$[0].previewImageUrls[0]").value("headband.avif"))
                 .andExpect(jsonPath("$[0].ownerCount").value(3));
     }

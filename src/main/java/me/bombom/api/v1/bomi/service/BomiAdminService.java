@@ -3,6 +3,7 @@ package me.bombom.api.v1.bomi.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,6 @@ import me.bombom.api.v1.member.repository.MemberRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +44,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class BomiAdminService {
 
     private static final int MAX_MEMBER_PAGE_SIZE = 100;
+
+    /**
+     * 슬롯은 DB에 문자열로 저장되어 DB 정렬이 알파벳 순이 되므로, 슬롯 선언 순서로 메모리에서 정렬한다. 슬롯(선언 순서) → 표시 순서 → id 순으로 정렬한다.
+     */
+    private static final Comparator<BomiItem> ITEM_ORDER = Comparator.comparing(BomiItem::getSlot)
+            .thenComparingInt(BomiItem::getDisplayOrder)
+            .thenComparing(BomiItem::getId);
 
     private final BomiItemRepository bomiItemRepository;
     private final BomiItemImageRepository bomiItemImageRepository;
@@ -57,7 +64,10 @@ public class BomiAdminService {
      * 아이템, STANDING 기본 이미지, 아이템별 보유자 수를 각각 한 번씩 읽어 묶는다.
      */
     public List<BomiItemResponse> getItems() {
-        List<BomiItem> items = bomiItemRepository.findAll(Sort.by("id"));
+        List<BomiItem> items = bomiItemRepository.findAll()
+                .stream()
+                .sorted(ITEM_ORDER)
+                .toList();
         Map<Long, List<String>> previewImageUrls = bomiItemImageRepository
                 .findAllByPoseAndRoleOrderedByZIndex(BomiPose.STANDING, BomiImageRole.BASE)
                 .stream()
@@ -85,8 +95,7 @@ public class BomiAdminService {
     }
 
     /**
-     * 부여 대상을 고르기 위한 회원 목록. 고른 지표의 내림차순, 같으면 회원 id 순이다.
-     * 요청의 sort가 Pageable의 정렬로도 해석되므로 Pageable에서는 페이지 번호와 크기만 쓴다.
+     * 부여 대상을 고르기 위한 회원 목록. 고른 지표의 내림차순, 같으면 회원 id 순이다. 요청의 sort가 Pageable의 정렬로도 해석되므로 Pageable에서는 페이지 번호와 크기만 쓴다.
      */
     public Page<BomiMemberMetricResponse> getMembers(BomiMembersRequest request, Pageable pageable) {
         int pageSize = Math.min(pageable.getPageSize(), MAX_MEMBER_PAGE_SIZE);
@@ -103,8 +112,8 @@ public class BomiAdminService {
     }
 
     /**
-     * 여러 회원에게 한 번에 부여한다. 이미 가진 회원은 건너뛰고, 존재하지 않는 회원이 섞이면 아무에게도 부여하지 않는다.
-     * 아이템 행을 잠근 뒤 보유 여부를 조회하므로, 같은 아이템을 동시에 부여해도 뒤 요청은 앞 요청이 넣은 보유를 보고 건너뛴다.
+     * 여러 회원에게 한 번에 부여한다. 이미 가진 회원은 건너뛰고, 존재하지 않는 회원이 섞이면 아무에게도 부여하지 않는다. 아이템 행을 잠근 뒤 보유 여부를 조회하므로, 같은 아이템을 동시에 부여해도 뒤
+     * 요청은 앞 요청이 넣은 보유를 보고 건너뛴다.
      */
     @Transactional
     public GrantBomiItemResponse grantItem(Long itemId, GrantBomiItemRequest request) {
