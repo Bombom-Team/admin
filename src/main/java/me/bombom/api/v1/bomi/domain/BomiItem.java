@@ -58,16 +58,16 @@ public class BomiItem extends BaseEntity {
             @NonNull BomiSlot slot,
             boolean isBasic,
             boolean isDefault,
-            Boolean isVisible,
-            Integer displayOrder
+            @NonNull Boolean isVisible,
+            @NonNull Integer displayOrder
     ) {
         this.id = id;
         this.name = name;
         this.slot = slot;
         this.isBasic = isBasic;
         this.isDefault = isDefault;
-        this.isVisible = isVisible == null || isVisible;
-        this.displayOrder = displayOrder == null ? 0 : displayOrder;
+        this.isVisible = isVisible;
+        this.displayOrder = displayOrder;
     }
 
     public void rename(@NonNull String name) {

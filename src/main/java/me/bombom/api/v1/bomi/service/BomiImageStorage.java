@@ -14,10 +14,13 @@ import me.bombom.api.v1.common.exception.ErrorContextKeys;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.file.dto.StoredFile;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.Tag;
 
 /**
@@ -98,6 +101,11 @@ public class BomiImageStorage {
         try {
             s3Client.putObjectTagging(request);
         } catch (SdkException e) {
+            if (isMissingObject(e)) {
+                throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
+                        .addContext(ErrorContextKeys.REASON, "이미지가 만료되었습니다. 다시 올려 주세요")
+                        .addContext("objectKey", objectKey);
+            }
             log.warn("[Bomi] S3 이미지 태그 변경 실패: bucket={}, key={}", bucketName, objectKey, e);
             throw new CServerErrorException(ErrorDetail.EXTERNAL_API_ERROR)
                     .addContext(ErrorContextKeys.OPERATION, "activateBomiImage")
@@ -116,6 +124,12 @@ public class BomiImageStorage {
             throw notOurImage(imageUrl);
         }
         return KEY_PREFIX + fileName;
+    }
+
+    // 업로드 후 아이템에 쓰이지 않은 채 하루가 지나면 Lifecycle 규칙이 지워 객체가 없다
+    private boolean isMissingObject(SdkException e) {
+        return e instanceof NoSuchKeyException
+                || (e instanceof S3Exception s3Exception && s3Exception.statusCode() == HttpStatus.NOT_FOUND.value());
     }
 
     private CIllegalArgumentException notOurImage(String imageUrl) {

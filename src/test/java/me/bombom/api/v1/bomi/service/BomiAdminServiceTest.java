@@ -609,6 +609,8 @@ class BomiAdminServiceTest {
                 .slot(slot)
                 .isBasic(isBasic)
                 .isDefault(isBasic)
+                .isVisible(true)
+                .displayOrder(1)
                 .build());
     }
 

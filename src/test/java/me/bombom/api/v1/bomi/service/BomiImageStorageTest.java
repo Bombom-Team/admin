@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 
 class BomiImageStorageTest {
@@ -117,6 +118,44 @@ class BomiImageStorageTest {
         given(s3Client.putObjectTagging(any(PutObjectTaggingRequest.class)))
                 .willThrow(software.amazon.awssdk.services.s3.model.S3Exception.builder()
                         .message("태그 변경 실패")
+                        .build());
+
+        // when & then
+        assertThatThrownBy(() -> storage.activate("items/top-abc.avif"))
+                .isInstanceOf(CServerErrorException.class);
+    }
+
+    @Test
+    void 태그를_바꿀_이미지가_만료되어_없으면_400_예외를_던진다() {
+        // given
+        given(s3Client.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .willThrow(NoSuchKeyException.builder().statusCode(404).message("없는 키").build())
+                .willThrow(software.amazon.awssdk.services.s3.model.S3Exception.builder()
+                        .statusCode(404)
+                        .message("없음")
+                        .build());
+
+        // when & then
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> storage.activate("items/top-abc.avif"))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .satisfies(e -> {
+                        CIllegalArgumentException exception = (CIllegalArgumentException) e;
+                        assertThat(exception.getErrorDetail()).isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+                        assertThat(exception.getContext())
+                                .containsEntry("reason", "이미지가 만료되었습니다. 다시 올려 주세요")
+                                .containsEntry("objectKey", "items/top-abc.avif");
+                    });
+        }
+    }
+
+    @Test
+    void 태그_변경이_권한_오류로_실패하면_외부_연동_예외를_던진다() {
+        // given
+        given(s3Client.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .willThrow(software.amazon.awssdk.services.s3.model.S3Exception.builder()
+                        .statusCode(403)
+                        .message("권한 없음")
                         .build());
 
         // when & then

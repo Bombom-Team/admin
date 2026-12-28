@@ -267,6 +267,26 @@ class BomiItemAdminServiceTest {
     }
 
     @Test
+    void 만료된_이미지로_추가하면_아이템을_저장하지_않고_400_예외를_던진다() {
+        // given
+        CIllegalArgumentException expired = new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
+                .addContext("reason", "이미지가 만료되었습니다. 다시 올려 주세요");
+        willThrow(expired).given(bomiImageStorage).activate("items/top-sleeve.avif");
+        CreateBomiItemRequest request = request(
+                "후드",
+                BomiSlot.TOP,
+                true,
+                layer("top-body.avif", 30, BomiImageRole.BASE),
+                layer("top-sleeve.avif", 40, BomiImageRole.BASE)
+        );
+
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.createItem(request)).isSameAs(expired);
+        assertThat(bomiItemRepository.count()).isZero();
+        assertThat(bomiItemImageRepository.count()).isZero();
+    }
+
+    @Test
     void 다른_버킷이나_경로의_이미지_URL이면_거절한다() {
         assertCreateRejected(
                 new CreateBomiItemRequest("후드", BomiSlot.TOP, true, List.of(
@@ -400,6 +420,7 @@ class BomiItemAdminServiceTest {
                 .slot(BomiSlot.BODY)
                 .isBasic(true)
                 .isDefault(true)
+                .isVisible(true)
                 .displayOrder(1)
                 .build());
 
@@ -739,6 +760,7 @@ class BomiItemAdminServiceTest {
                 .slot(slot)
                 .isBasic(true)
                 .isDefault(false)
+                .isVisible(true)
                 .displayOrder(displayOrder)
                 .build());
     }
@@ -749,6 +771,7 @@ class BomiItemAdminServiceTest {
                 .slot(slot)
                 .isBasic(isBasic)
                 .isDefault(isDefault)
+                .isVisible(true)
                 .displayOrder(1)
                 .build());
     }
