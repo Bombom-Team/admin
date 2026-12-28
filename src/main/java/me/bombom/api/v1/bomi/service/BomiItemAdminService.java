@@ -13,6 +13,7 @@ import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
+import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
@@ -42,8 +43,8 @@ public class BomiItemAdminService {
      */
     public BomiImageUploadResponse uploadImages(BomiSlot slot, List<MultipartFile> images) {
         List<MultipartFile> files = images == null ? List.of() : images;
-        validateSlot(slot, "uploadImages");
-        validateLayerCount(files.size(), "uploadImages");
+        validateSlot(slot);
+        validateLayerCount(files.size());
         List<byte[]> contents = files.stream()
                 .map(this::readContent)
                 .toList();
@@ -60,7 +61,7 @@ public class BomiItemAdminService {
      */
     @Transactional
     public BomiItemResponse createItem(CreateBomiItemRequest request) {
-        String name = normalizeName(request.name(), "createItem");
+        String name = normalizeName(request.name());
         validateItem(request);
         List<String> objectKeys = toObjectKeys(request.layers());
         objectKeys.forEach(bomiImageStorage::activate);
@@ -95,29 +96,37 @@ public class BomiItemAdminService {
         return BomiItemResponse.of(item, previewImageUrls, 0L);
     }
 
+    @Transactional
+    public void renameItem(Long itemId, RenameBomiItemRequest request) {
+        String name = normalizeName(request.name());
+        BomiItem item = bomiItemRepository.findById(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        item.rename(name);
+    }
+
     private void validateItem(CreateBomiItemRequest request) {
         BomiSlot slot = request.slot();
         List<Layer> layers = request.layers();
-        validateSlot(slot, "createItem");
-        validateLayerCount(layers.size(), "createItem");
+        validateSlot(slot);
+        validateLayerCount(layers.size());
         validateZIndexes(layers);
         validateRoles(slot, layers);
         if (!request.isBasic() && slot.isRequired()) {
-            throw invalid("createItem", "특별 아이템(isBasic=false)은 선택 슬롯(HEAD·NECK·BACK)에만 추가할 수 있습니다")
+            throw invalid("특별 아이템(isBasic=false)은 선택 슬롯(HEAD·NECK·BACK)에만 추가할 수 있습니다")
                     .addContext("slot", slot);
         }
     }
 
-    private void validateSlot(BomiSlot slot, String operation) {
+    private void validateSlot(BomiSlot slot) {
         if (slot == BomiSlot.BODY) {
-            throw invalid(operation, "맨몸(BODY)은 착용 슬롯이 아니라 아이템을 추가할 수 없습니다")
+            throw invalid("맨몸(BODY)은 착용 슬롯이 아니라 아이템을 추가할 수 없습니다")
                     .addContext("slot", slot);
         }
     }
 
-    private void validateLayerCount(int count, String operation) {
+    private void validateLayerCount(int count) {
         if (count == 0 || count > MAX_LAYER_COUNT) {
-            throw invalid(operation, "레이어(이미지)는 1~4개여야 합니다")
+            throw invalid("레이어(이미지)는 1~4개여야 합니다")
                     .addContext("layerCount", count);
         }
     }
@@ -126,7 +135,7 @@ public class BomiItemAdminService {
         Set<Integer> zIndexes = new HashSet<>();
         for (Layer layer : layers) {
             if (!zIndexes.add(layer.zIndex())) {
-                throw invalid("createItem", "한 아이템 안에서 zIndex가 겹칠 수 없습니다")
+                throw invalid("한 아이템 안에서 zIndex가 겹칠 수 없습니다")
                         .addContext("zIndex", layer.zIndex());
             }
         }
@@ -136,13 +145,13 @@ public class BomiItemAdminService {
         boolean hasBlink = layers.stream()
                 .anyMatch(layer -> layer.role() == BomiImageRole.BLINK);
         if (hasBlink && slot != BomiSlot.FACE) {
-            throw invalid("createItem", "깜빡임(BLINK) 이미지는 표정(FACE) 슬롯에만 올릴 수 있습니다")
+            throw invalid("깜빡임(BLINK) 이미지는 표정(FACE) 슬롯에만 올릴 수 있습니다")
                     .addContext("slot", slot);
         }
         boolean hasBase = layers.stream()
                 .anyMatch(layer -> layer.role() == BomiImageRole.BASE);
         if (!hasBase) {
-            throw invalid("createItem", "기본(BASE) 이미지가 하나 이상 있어야 합니다");
+            throw invalid("기본(BASE) 이미지가 하나 이상 있어야 합니다");
         }
     }
 
@@ -153,7 +162,7 @@ public class BomiItemAdminService {
         Set<String> uniqueKeys = new HashSet<>();
         for (String objectKey : objectKeys) {
             if (!uniqueKeys.add(objectKey)) {
-                throw invalid("createItem", "한 아이템 안에서 같은 이미지를 두 레이어에 쓸 수 없습니다")
+                throw invalid("한 아이템 안에서 같은 이미지를 두 레이어에 쓸 수 없습니다")
                         .addContext("objectKey", objectKey);
             }
         }
@@ -164,24 +173,29 @@ public class BomiItemAdminService {
         try {
             return file.getBytes();
         } catch (IOException e) {
-            throw invalid("uploadImages", "이미지 파일을 읽을 수 없습니다")
+            throw invalid("이미지 파일을 읽을 수 없습니다")
                     .addContext("filename", file.getOriginalFilename());
         }
     }
 
-    private String normalizeName(String name, String operation) {
+    private String normalizeName(String name) {
         String trimmed = name == null ? "" : name.strip();
         int length = trimmed.codePointCount(0, trimmed.length());
         if (length == 0 || length > MAX_NAME_LENGTH) {
-            throw invalid(operation, "아이템 이름은 앞뒤 공백을 빼고 1~50자여야 합니다")
+            throw invalid("아이템 이름은 앞뒤 공백을 빼고 1~50자여야 합니다")
                     .addContext("nameLength", length);
         }
         return trimmed;
     }
 
-    private CIllegalArgumentException invalid(String operation, String reason) {
+    private CIllegalArgumentException itemNotFound(Long itemId) {
+        return new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND)
+                .addContext(ErrorContextKeys.ENTITY_TYPE, "bomiItem")
+                .addContext("itemId", itemId);
+    }
+
+    private CIllegalArgumentException invalid(String reason) {
         return new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
-                .addContext(ErrorContextKeys.OPERATION, operation)
                 .addContext(ErrorContextKeys.REASON, reason);
     }
 }

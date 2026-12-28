@@ -28,6 +28,7 @@ import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
+import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
@@ -357,6 +358,60 @@ class BomiItemAdminServiceTest {
         );
     }
 
+    @Test
+    void 이름을_앞뒤_공백을_빼고_바꾼다() {
+        // given
+        BomiItem medal = saveItem(BomiSlot.NECK, 2);
+
+        // when
+        bomiItemAdminService.renameItem(medal.getId(), new RenameBomiItemRequest("  금메달  "));
+
+        // then
+        assertThat(bomiItemRepository.findById(medal.getId()).orElseThrow().getName()).isEqualTo("금메달");
+    }
+
+    @Test
+    void 기본_아이템과_맨몸도_이름을_바꿀_수_있다() {
+        // given
+        BomiItem body = bomiItemRepository.save(BomiItem.builder()
+                .name("맨몸")
+                .slot(BomiSlot.BODY)
+                .isBasic(true)
+                .isDefault(true)
+                .displayOrder(1)
+                .build());
+
+        // when
+        bomiItemAdminService.renameItem(body.getId(), new RenameBomiItemRequest("기본 봄이"));
+
+        // then
+        assertThat(bomiItemRepository.findById(body.getId()).orElseThrow().getName()).isEqualTo("기본 봄이");
+    }
+
+    @Test
+    void 바꿀_이름이_공백뿐이거나_50자를_넘으면_거절한다() {
+        // given
+        BomiItem item = saveItem(BomiSlot.TOP, 1);
+
+        // when & then
+        for (String name : List.of("   ", "가".repeat(51))) {
+            assertThatThrownBy(() -> bomiItemAdminService.renameItem(item.getId(), new RenameBomiItemRequest(name)))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .satisfies(e -> assertThat(((CIllegalArgumentException) e).getContext())
+                            .containsEntry("reason", "아이템 이름은 앞뒤 공백을 빼고 1~50자여야 합니다"));
+        }
+        assertThat(bomiItemRepository.findById(item.getId()).orElseThrow().getName()).isEqualTo("기존 아이템");
+    }
+
+    @Test
+    void 없는_아이템의_이름을_바꾸면_예외가_발생한다() {
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.renameItem(999L, new RenameBomiItemRequest("금메달")))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.ENTITY_NOT_FOUND);
+    }
+
     private void assertUploadRejected(BomiSlot slot, List<MultipartFile> files, String reason) {
         assertThatThrownBy(() -> bomiItemAdminService.uploadImages(slot, files))
                 .isInstanceOf(CIllegalArgumentException.class)
@@ -394,8 +449,8 @@ class BomiItemAdminServiceTest {
         return new MockMultipartFile("images", "layer.avif", "image/avif", content);
     }
 
-    private void saveItem(BomiSlot slot, int displayOrder) {
-        bomiItemRepository.save(BomiItem.builder()
+    private BomiItem saveItem(BomiSlot slot, int displayOrder) {
+        return bomiItemRepository.save(BomiItem.builder()
                 .name("기존 아이템")
                 .slot(slot)
                 .isBasic(true)

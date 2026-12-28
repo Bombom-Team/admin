@@ -8,12 +8,14 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,11 +30,14 @@ import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.service.BomiAdminService;
 import me.bombom.api.v1.bomi.service.BomiItemAdminService;
+import me.bombom.api.v1.common.exception.CIllegalArgumentException;
+import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.common.support.ControllerTestSupport;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -310,6 +315,39 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 "isBasic", false,
                 "layers", List.of(Map.of("imageUrl", ITEMS_URL + "cape.avif", "zIndex", 45, "role", "BASE"))
         ));
+    }
+
+    @Test
+    void 이름_수정은_204를_준다() throws Exception {
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "금메달"))))
+                .andExpect(status().isNoContent());
+        verify(bomiItemAdminService).renameItem(eq(8L), argThat(request -> request.name().equals("금메달")));
+    }
+
+    @Test
+    void 이름_수정_요청의_이름이_비면_400() throws Exception {
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", " "))))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).renameItem(any(), any());
+    }
+
+    @Test
+    void 이름_수정_대상_아이템이_없으면_404() throws Exception {
+        // given
+        willThrow(new CIllegalArgumentException(ErrorDetail.ENTITY_NOT_FOUND))
+                .given(bomiItemAdminService).renameItem(eq(999L), any(RenameBomiItemRequest.class));
+
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "금메달"))))
+                .andExpect(status().isNotFound());
     }
 
     private void assertCreateBadRequest(Map<String, Object> request) throws Exception {

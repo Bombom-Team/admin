@@ -16,6 +16,7 @@ import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
@@ -74,6 +75,17 @@ public interface BomiAdminControllerApi {
             @ApiResponse(responseCode = "500", description = "이미지 상태 변경 실패", content = @Content)
     })
     BomiItemResponse createItem(@Valid @RequestBody CreateBomiItemRequest request);
+
+    @Operation(summary = "봄이 아이템 이름 수정", description = "앞뒤 공백을 뺀 1~50자로 이름을 바꿉니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "수정 성공"),
+            @ApiResponse(responseCode = "400", description = "빈 이름 또는 50자 초과", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    void renameItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody RenameBomiItemRequest request
+    );
 
     @Operation(summary = "아이템 보유자 목록 조회", description = "아이템을 부여받은 회원을 부여일 최신순으로 조회합니다.")
     @ApiResponses({
