@@ -3,16 +3,19 @@ package me.bombom.api.v1.bomi.service;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
@@ -97,12 +100,7 @@ public class BomiItemAdminService {
                         .zIndex(layer.zIndex())
                         .build())
                 .toList());
-        List<String> previewImageUrls = itemImages.stream()
-                .filter(image -> image.getRole() == BomiImageRole.BASE)
-                .sorted(Comparator.comparingInt(BomiItemImage::getZIndex))
-                .map(BomiItemImage::getImageUrl)
-                .toList();
-        return BomiItemResponse.of(item, previewImageUrls, 0L);
+        return BomiItemResponse.of(item, itemImages, 0L);
     }
 
     @Transactional
@@ -111,6 +109,26 @@ public class BomiItemAdminService {
         BomiItem item = bomiItemRepository.findById(itemId)
                 .orElseThrow(() -> itemNotFound(itemId));
         item.rename(name);
+    }
+
+    @Transactional
+    public void reorderItems(BomiItemOrderRequest request) {
+        BomiSlot slot = request.slot();
+        if (slot == BomiSlot.BODY) {
+            throw invalid("맨몸(BODY)은 순서를 바꿀 수 없습니다");
+        }
+        Map<Long, BomiItem> items = bomiItemRepository.findAllBySlotForUpdate(slot)
+                .stream()
+                .collect(Collectors.toMap(BomiItem::getId, Function.identity()));
+        List<Long> itemIds = request.itemIds();
+        if (itemIds.size() != items.size() || !new HashSet<>(itemIds).equals(items.keySet())) {
+            throw invalid("슬롯의 아이템 목록이 바뀌었습니다. 새로고침 후 다시 시도해 주세요")
+                    .addContext("slot", slot)
+                    .addContext("itemIds", itemIds);
+        }
+        for (int index = 0; index < itemIds.size(); index++) {
+            items.get(itemIds.get(index)).changeDisplayOrder(index + 1);
+        }
     }
 
     private void validateItem(CreateBomiItemRequest request) {

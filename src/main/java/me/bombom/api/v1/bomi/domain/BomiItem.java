@@ -74,6 +74,10 @@ public class BomiItem extends BaseEntity {
         this.name = name;
     }
 
+    public void changeDisplayOrder(int displayOrder) {
+        this.displayOrder = displayOrder;
+    }
+
     public void changeVisibility(boolean isVisible) {
         this.isVisible = isVisible;
     }

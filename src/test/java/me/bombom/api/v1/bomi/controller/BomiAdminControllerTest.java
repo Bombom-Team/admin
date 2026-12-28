@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,6 +28,7 @@ import java.util.stream.LongStream;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
@@ -74,6 +76,10 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 false,
                 2,
                 List.of("headband.avif"),
+                List.of(
+                        new BomiItemResponse.Image("headband.avif", 80, BomiImageRole.BASE),
+                        new BomiItemResponse.Image("headband-blink.avif", 81, BomiImageRole.BLINK)
+                ),
                 3L
         )));
 
@@ -86,6 +92,9 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$[0].isVisible").value(false))
                 .andExpect(jsonPath("$[0].displayOrder").value(2))
                 .andExpect(jsonPath("$[0].previewImageUrls[0]").value("headband.avif"))
+                .andExpect(jsonPath("$[0].images[1].imageUrl").value("headband-blink.avif"))
+                .andExpect(jsonPath("$[0].images[1].zIndex").value(81))
+                .andExpect(jsonPath("$[0].images[1].role").value("BLINK"))
                 .andExpect(jsonPath("$[0].ownerCount").value(3));
     }
 
@@ -241,6 +250,7 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         true,
                         4,
                         List.of(ITEMS_URL + "face-a.avif"),
+                        List.of(new BomiItemResponse.Image(ITEMS_URL + "face-a.avif", 60, BomiImageRole.BASE)),
                         0L
                 ));
         Map<String, Object> request = Map.of(
@@ -262,7 +272,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.slot").value("FACE"))
                 .andExpect(jsonPath("$.isVisible").value(true))
                 .andExpect(jsonPath("$.displayOrder").value(4))
-                .andExpect(jsonPath("$.previewImageUrls[0]").value(ITEMS_URL + "face-a.avif"));
+                .andExpect(jsonPath("$.previewImageUrls[0]").value(ITEMS_URL + "face-a.avif"))
+                .andExpect(jsonPath("$.images[0].zIndex").value(60));
 
         // then
         verify(bomiItemAdminService).createItem(captor.capture());
@@ -410,6 +421,45 @@ class BomiAdminControllerTest extends ControllerTestSupport {
         mockMvc.perform(patch("/admin/api/v1/bomi/items/1/visibility")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("isVisible", false))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 순서_변경은_슬롯과_아이템_id_순서를_받아_204() throws Exception {
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slot", "TOP", "itemIds", List.of(5, 3, 9)))))
+                .andExpect(status().isNoContent());
+        verify(bomiItemAdminService).reorderItems(argThat(request -> request.slot() == BomiSlot.TOP
+                && request.itemIds().equals(List.of(5L, 3L, 9L))));
+    }
+
+    @Test
+    void 순서_변경_요청의_아이템_목록이_비거나_슬롯이_없으면_400() throws Exception {
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slot", "TOP", "itemIds", List.of()))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/admin/api/v1/bomi/items/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("itemIds", List.of(1)))))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).reorderItems(any());
+    }
+
+    @Test
+    void 순서_변경_목록이_슬롯과_다르면_400() throws Exception {
+        // given
+        willThrow(new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE))
+                .given(bomiItemAdminService)
+                .reorderItems(any(BomiItemOrderRequest.class));
+
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slot", "TOP", "itemIds", List.of(5)))))
                 .andExpect(status().isBadRequest());
     }
 

@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.time.Clock;
@@ -92,7 +93,7 @@ class BomiAdminServiceTest {
     private EntityManager entityManager;
 
     @Test
-    void 아이템_목록_조회_시_STANDING_기본_이미지와_보유자_수를_준다() {
+    void 아이템_목록_조회_시_STANDING_기본_이미지와_모든_레이어_이미지와_보유자_수를_준다() {
         // given
         BomiItem sweater = saveItem("기본 연두 스웨터", BomiSlot.TOP, true);
         BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
@@ -115,6 +116,15 @@ class BomiAdminServiceTest {
             softly.assertThat(items.get(0).ownerCount()).isZero();
             softly.assertThat(items.get(0).isBasic()).isTrue();
             softly.assertThat(items.get(1).previewImageUrls()).containsExactly("medal");
+            softly.assertThat(items.get(1).images())
+                    .extracting(BomiItemResponse.Image::imageUrl, BomiItemResponse.Image::zIndex, BomiItemResponse.Image::role)
+                    .containsExactly(
+                            tuple("medal", 70, BomiImageRole.BASE),
+                            tuple("medal-blink", 71, BomiImageRole.BLINK)
+                    );
+            softly.assertThat(items.get(0).images())
+                    .extracting(BomiItemResponse.Image::zIndex)
+                    .containsExactly(30, 40);
             softly.assertThat(items.get(1).ownerCount()).isEqualTo(2);
             softly.assertThat(items.get(1).slot()).isEqualTo(BomiSlot.NECK);
         });

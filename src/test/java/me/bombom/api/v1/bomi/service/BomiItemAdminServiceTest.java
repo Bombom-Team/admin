@@ -30,6 +30,7 @@ import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
 import me.bombom.api.v1.bomi.domain.BomiLook;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
@@ -609,6 +610,92 @@ class BomiItemAdminServiceTest {
         });
     }
 
+    @Test
+    void 순서를_바꾸면_비공개를_포함한_슬롯_아이템을_요청_순서대로_1부터_다시_매긴다() {
+        // given
+        BomiItem first = saveItem(BomiSlot.TOP, 1);
+        BomiItem hidden = saveHiddenItem(BomiSlot.TOP, 2);
+        BomiItem third = saveItem(BomiSlot.TOP, 5);
+        BomiItem medal = saveItem(BomiSlot.NECK, 1);
+
+        // when
+        bomiItemAdminService.reorderItems(new BomiItemOrderRequest(
+                BomiSlot.TOP,
+                List.of(third.getId(), first.getId(), hidden.getId())
+        ));
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(displayOrderOf(third)).isEqualTo(1);
+            softly.assertThat(displayOrderOf(first)).isEqualTo(2);
+            softly.assertThat(displayOrderOf(hidden)).isEqualTo(3);
+            softly.assertThat(displayOrderOf(medal)).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void 순서_목록이_슬롯의_아이템과_다르면_거절하고_순서를_그대로_둔다() {
+        // given
+        BomiItem first = saveItem(BomiSlot.TOP, 1);
+        BomiItem hidden = saveHiddenItem(BomiSlot.TOP, 2);
+        BomiItem medal = saveItem(BomiSlot.NECK, 1);
+        List<List<Long>> wrongOrders = List.of(
+                List.of(first.getId()),
+                List.of(first.getId(), hidden.getId(), 999L),
+                List.of(first.getId(), first.getId()),
+                List.of(first.getId(), hidden.getId(), hidden.getId()),
+                List.of(first.getId(), medal.getId())
+        );
+
+        // when & then
+        for (List<Long> itemIds : wrongOrders) {
+            assertThatThrownBy(() -> bomiItemAdminService.reorderItems(new BomiItemOrderRequest(BomiSlot.TOP, itemIds)))
+                    .isInstanceOf(CIllegalArgumentException.class)
+                    .satisfies(e -> assertThat(((CIllegalArgumentException) e).getContext())
+                            .containsEntry("reason", "슬롯의 아이템 목록이 바뀌었습니다. 새로고침 후 다시 시도해 주세요"));
+        }
+        assertThat(displayOrderOf(first)).isEqualTo(1);
+        assertThat(displayOrderOf(hidden)).isEqualTo(2);
+    }
+
+    @Test
+    void 맨몸_슬롯은_순서를_바꿀_수_없다() {
+        // given
+        BomiItem body = saveItem(BomiSlot.BODY, 1);
+
+        // when & then
+        assertThatThrownBy(() -> bomiItemAdminService.reorderItems(new BomiItemOrderRequest(
+                BomiSlot.BODY,
+                List.of(body.getId())
+        )))
+                .isInstanceOf(CIllegalArgumentException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void 아이템을_추가하면_응답에_BASE와_BLINK_레이어를_zIndex_순으로_준다() {
+        // given
+        CreateBomiItemRequest request = request(
+                "웃는 얼굴",
+                BomiSlot.FACE,
+                true,
+                layer("face-blink.avif", 61, BomiImageRole.BLINK),
+                layer("face.avif", 60, BomiImageRole.BASE)
+        );
+
+        // when
+        BomiItemResponse response = bomiItemAdminService.createItem(request);
+
+        // then
+        assertThat(response.images())
+                .extracting(BomiItemResponse.Image::imageUrl, BomiItemResponse.Image::zIndex, BomiItemResponse.Image::role)
+                .containsExactly(
+                        tuple(S3_URL + "items/face.avif", 60, BomiImageRole.BASE),
+                        tuple(S3_URL + "items/face-blink.avif", 61, BomiImageRole.BLINK)
+                );
+    }
+
     private void assertUploadRejected(BomiSlot slot, List<MultipartFile> files, String reason) {
         assertThatThrownBy(() -> bomiItemAdminService.uploadImages(slot, files))
                 .isInstanceOf(CIllegalArgumentException.class)
@@ -692,5 +779,20 @@ class BomiItemAdminServiceTest {
                 .memberId(memberId)
                 .itemId(item.getId())
                 .build());
+    }
+
+    private BomiItem saveHiddenItem(BomiSlot slot, int displayOrder) {
+        return bomiItemRepository.save(BomiItem.builder()
+                .name("비공개 아이템")
+                .slot(slot)
+                .isBasic(true)
+                .isDefault(false)
+                .isVisible(false)
+                .displayOrder(displayOrder)
+                .build());
+    }
+
+    private int displayOrderOf(BomiItem item) {
+        return bomiItemRepository.findById(item.getId()).orElseThrow().getDisplayOrder();
     }
 }

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
@@ -68,20 +67,17 @@ public class BomiAdminService {
                 .stream()
                 .sorted(ITEM_ORDER)
                 .toList();
-        Map<Long, List<String>> previewImageUrls = bomiItemImageRepository
-                .findAllByPoseAndRoleOrderedByZIndex(BomiPose.STANDING, BomiImageRole.BASE)
+        Map<Long, List<BomiItemImage>> standingImages = bomiItemImageRepository
+                .findAllByPoseOrderedByZIndex(BomiPose.STANDING)
                 .stream()
-                .collect(Collectors.groupingBy(
-                        BomiItemImage::getItemId,
-                        Collectors.mapping(BomiItemImage::getImageUrl, Collectors.toList())
-                ));
+                .collect(Collectors.groupingBy(BomiItemImage::getItemId));
         Map<Long, Long> ownerCounts = bomiItemOwnershipRepository.countOwnersByItem()
                 .stream()
                 .collect(Collectors.toMap(BomiItemOwnerCount::getItemId, BomiItemOwnerCount::getOwnerCount));
         return items.stream()
                 .map(item -> BomiItemResponse.of(
                         item,
-                        previewImageUrls.getOrDefault(item.getId(), List.of()),
+                        standingImages.getOrDefault(item.getId(), List.of()),
                         ownerCounts.getOrDefault(item.getId(), 0L)
                 ))
                 .toList();

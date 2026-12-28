@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
@@ -42,7 +43,7 @@ import org.springframework.web.multipart.MultipartFile;
 public interface BomiAdminControllerApi {
 
     @Operation(summary = "봄이 아이템 목록 조회", description = """
-            전체 아이템(비공개 포함)과 STANDING 대표 이미지, 보유자 수, 공개 여부, 표시 순서를 조회합니다.
+            전체 아이템(비공개 포함)과 STANDING 대표 이미지·레이어 이미지(images), 보유자 수, 공개 여부, 표시 순서를 조회합니다.
             슬롯(HAIR, FACE, TOP, BOTTOM, SHOES, HEAD, NECK, BACK, BODY 순) → 표시 순서 → id 순으로 정렬합니다.
             """)
     @ApiResponses({
@@ -78,6 +79,16 @@ public interface BomiAdminControllerApi {
             @ApiResponse(responseCode = "500", description = "이미지 상태 변경 실패", content = @Content)
     })
     BomiItemResponse createItem(@Valid @RequestBody CreateBomiItemRequest request);
+
+    @Operation(summary = "봄이 아이템 순서 변경", description = """
+            한 슬롯의 아이템 표시 순서를 itemIds 순서대로 1부터 다시 매깁니다.
+            itemIds에는 그 슬롯의 모든 아이템(비공개 포함)이 빠짐·중복 없이 있어야 합니다. 맨몸(BODY)은 불가합니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "BODY 슬롯, 슬롯의 아이템 목록과 다른 itemIds", content = @Content)
+    })
+    void reorderItems(@Valid @RequestBody BomiItemOrderRequest request);
 
     @Operation(summary = "봄이 아이템 이름 수정", description = "앞뒤 공백을 뺀 1~50자로 이름을 바꿉니다.")
     @ApiResponses({
