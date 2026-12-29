@@ -36,6 +36,7 @@ import me.bombom.api.v1.bomi.repository.BomiYearlyReadingRepository;
 import me.bombom.api.v1.common.config.QuerydslConfig;
 import me.bombom.api.v1.common.config.TimeConfig;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
+import me.bombom.api.v1.common.exception.CServerErrorException;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.member.domain.Member;
 import me.bombom.api.v1.member.fixture.MemberFixture;
@@ -302,11 +303,12 @@ class BomiAdminServiceTest {
     @Test
     void 필수_슬롯의_특별_아이템을_입지_않은_회원에게서_회수하면_보유만_지운다() {
         // given
-        BomiItem defaultHair = saveItem("기본 단발", BomiSlot.HAIR, true);
+        saveItem("기본 단발", BomiSlot.HAIR, true);
+        BomiItem longHair = saveItem("기본 장발", BomiSlot.HAIR, true, true, 2);
         BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
         Member member = saveMember("미착용회원");
         own(member, specialHair);
-        Bomi bomi = saveBomiWithHair(member, defaultHair.getId());
+        Bomi bomi = saveBomiWithHair(member, longHair.getId());
 
         // when
         bomiAdminService.revokeItem(specialHair.getId(), member.getId());
@@ -315,8 +317,59 @@ class BomiAdminServiceTest {
         assertSoftly(softly -> {
             softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
             softly.assertThat(bomiRepository.findById(bomi.getId()).orElseThrow().getLook().getHairItemId())
-                    .isEqualTo(defaultHair.getId());
+                    .isEqualTo(longHair.getId());
         });
+    }
+
+    @Test
+    void 필수_슬롯에_공개된_기본_아이템이_없으면_착용_회원의_회수는_실패한다() {
+        // given
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
+        Member wearer = saveMember("착용회원");
+        own(wearer, specialHair);
+        saveBomiWithHair(wearer, specialHair.getId());
+
+        // when & then
+        assertThatThrownBy(() -> bomiAdminService.revokeItem(specialHair.getId(), wearer.getId()))
+                .isInstanceOf(CServerErrorException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INTERNAL_SERVER_ERROR);
+    }
+
+    @Test
+    void 필수_슬롯에_공개된_기본_아이템이_없으면_미착용_회원의_회수도_실패한다() {
+        // given
+        BomiItem longHair = saveItem("기본 장발", BomiSlot.HAIR, true, true, 2);
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
+        Member member = saveMember("미착용회원");
+        own(member, specialHair);
+        saveBomiWithHair(member, longHair.getId());
+
+        // when & then
+        assertThatThrownBy(() -> bomiAdminService.revokeItem(specialHair.getId(), member.getId()))
+                .isInstanceOf(CServerErrorException.class)
+                .extracting("errorDetail")
+                .isEqualTo(ErrorDetail.INTERNAL_SERVER_ERROR);
+    }
+
+    @Test
+    void 보유자_목록은_필수_슬롯_아이템의_착용_여부도_준다() {
+        // given
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
+        Member wearer = saveMember("착용회원");
+        Member owner = saveMember("보유회원");
+        own(wearer, specialHair);
+        own(owner, specialHair);
+        saveBomiWithHair(wearer, specialHair.getId());
+        saveBomiWithHair(owner, 1L);
+
+        // when
+        Page<BomiItemOwnerResponse> owners = bomiAdminService.getItemOwners(specialHair.getId(), PageRequest.of(0, 20));
+
+        // then
+        assertSoftly(softly -> softly.assertThat(owners.getContent())
+                .extracting(BomiItemOwnerResponse::nickname, BomiItemOwnerResponse::isEquipped)
+                .containsExactly(tuple("보유회원", false), tuple("착용회원", true)));
     }
 
     @Test
