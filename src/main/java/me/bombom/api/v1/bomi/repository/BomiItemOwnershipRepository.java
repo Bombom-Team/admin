@@ -22,6 +22,13 @@ public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwner
             """)
     void deleteByItemIdAndMemberId(@Param("itemId") Long itemId, @Param("memberId") Long memberId);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            DELETE FROM BomiItemOwnership o
+            WHERE o.itemId = :itemId
+            """)
+    int deleteAllByItemId(@Param("itemId") Long itemId);
+
     @Query("""
             SELECT o.itemId AS itemId, COUNT(o) AS ownerCount
             FROM BomiItemOwnership o
@@ -40,7 +47,9 @@ public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwner
                 m.email AS email,
                 o.createdAt AS grantedAt,
                 CASE
-                    WHEN b.look.headItemId = :itemId OR b.look.neckItemId = :itemId OR b.look.backItemId = :itemId THEN true
+                    WHEN b.look.hairItemId = :itemId OR b.look.faceItemId = :itemId OR b.look.topItemId = :itemId
+                        OR b.look.bottomItemId = :itemId OR b.look.shoesItemId = :itemId
+                        OR b.look.headItemId = :itemId OR b.look.neckItemId = :itemId OR b.look.backItemId = :itemId THEN true
                     ELSE false
                 END AS isEquipped
             FROM BomiItemOwnership o

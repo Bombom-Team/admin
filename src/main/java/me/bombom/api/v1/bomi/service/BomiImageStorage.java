@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -41,6 +42,11 @@ public class BomiImageStorage {
     private static final String STATUS_TAG_NAME = "status";
     private static final String PENDING_STATUS = "PENDING";
     private static final String ACTIVE_STATUS = "ACTIVE";
+    private static final String DELETED_STATUS = "DELETED";
+    // 어드민에서 올린 이미지 키. 시드 이미지(items/hair-basic-... 등)는 이 형식이 아니다
+    private static final Pattern UPLOADED_KEY = Pattern.compile(
+            KEY_PREFIX + "[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\" + EXTENSION
+    );
     private static final Duration TAGGING_API_CALL_TIMEOUT = Duration.ofSeconds(3);
 
     private final S3Template s3Template;
@@ -51,7 +57,7 @@ public class BomiImageStorage {
     public BomiImageStorage(
             S3Template s3Template,
             S3Client s3Client,
-            @Value("${spring.cloud.aws.s3.bomi-bucket:bombom-bomi}") String bucketName,
+            @Value("${spring.cloud.aws.s3.bomi-bucket}") String bucketName,
             @Value("${spring.cloud.aws.region.static}") String region
     ) {
         this.s3Template = s3Template;
@@ -89,17 +95,8 @@ public class BomiImageStorage {
      * 둔다.
      */
     public void activate(String objectKey) {
-        PutObjectTaggingRequest request = PutObjectTaggingRequest.builder()
-                .bucket(bucketName)
-                .key(objectKey)
-                .tagging(tagging -> tagging.tagSet(Tag.builder()
-                        .key(STATUS_TAG_NAME)
-                        .value(ACTIVE_STATUS)
-                        .build()))
-                .overrideConfiguration(configuration -> configuration.apiCallTimeout(TAGGING_API_CALL_TIMEOUT))
-                .build();
         try {
-            s3Client.putObjectTagging(request);
+            putStatusTag(objectKey, ACTIVE_STATUS);
         } catch (SdkException e) {
             if (isMissingObject(e)) {
                 throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
@@ -112,6 +109,40 @@ public class BomiImageStorage {
                     .addContext("bucketName", bucketName)
                     .addContext("objectKey", objectKey);
         }
+    }
+
+    /**
+     * 삭제한 아이템의 이미지에 status=DELETED 태그를 붙여 Lifecycle 규칙이 지우게 한다. 시드 이미지는 DEV·PROD DB가 함께 쓰므로 어드민에서 올린 이미지에만 붙인다.
+     */
+    public void markDeleted(String imageUrl) {
+        if (imageUrl == null || !imageUrl.startsWith(publicUrlPrefix)) {
+            return;
+        }
+        String objectKey = imageUrl.substring(publicUrlPrefix.length());
+        if (!UPLOADED_KEY.matcher(objectKey).matches()) {
+            return;
+        }
+        try {
+            putStatusTag(objectKey, DELETED_STATUS);
+        } catch (SdkException e) {
+            if (isMissingObject(e)) {
+                return;
+            }
+            throw e;
+        }
+    }
+
+    private void putStatusTag(String objectKey, String status) {
+        PutObjectTaggingRequest request = PutObjectTaggingRequest.builder()
+                .bucket(bucketName)
+                .key(objectKey)
+                .tagging(tagging -> tagging.tagSet(Tag.builder()
+                        .key(STATUS_TAG_NAME)
+                        .value(status)
+                        .build()))
+                .overrideConfiguration(configuration -> configuration.apiCallTimeout(TAGGING_API_CALL_TIMEOUT))
+                .build();
+        s3Client.putObjectTagging(request);
     }
 
     public String toObjectKey(String imageUrl) {
