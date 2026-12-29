@@ -8,4 +8,6 @@ public interface CustomBomiRepository {
     long countWearers(BomiSlot slot, Long itemId);
 
     long redressWearers(BomiSlot slot, Long itemId, Long replacementItemId, LocalDateTime now);
+
+    long redressWearer(Long memberId, BomiSlot slot, Long itemId, Long replacementItemId, LocalDateTime now);
 }

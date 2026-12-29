@@ -56,7 +56,7 @@ import org.springframework.data.domain.Sort;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = Replace.NONE)
-@Import({BomiAdminService.class, QuerydslConfig.class, TimeConfig.class})
+@Import({BomiAdminService.class, BomiRedresser.class, QuerydslConfig.class, TimeConfig.class})
 class BomiAdminServiceTest {
 
     @Autowired
@@ -252,33 +252,71 @@ class BomiAdminServiceTest {
     }
 
     @Test
-    void 필수_슬롯의_특별_아이템은_부여할_수_없다() {
+    void 필수_슬롯의_특별_아이템도_부여한다() {
         // given
-        BomiItem specialTop = saveItem("특별 상의", BomiSlot.TOP, false);
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
         Member member = saveMember("회원");
         GrantBomiItemRequest request = new GrantBomiItemRequest(List.of(member.getId()));
 
-        // when & then
+        // when
+        GrantBomiItemResponse response = bomiAdminService.grantItem(specialHair.getId(), request);
+
+        // then
         assertSoftly(softly -> {
-            softly.assertThatThrownBy(() -> bomiAdminService.grantItem(specialTop.getId(), request))
-                    .isInstanceOf(CIllegalArgumentException.class)
-                    .extracting("errorDetail")
-                    .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
-            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+            softly.assertThat(response.grantedCount()).isEqualTo(1);
+            softly.assertThat(bomiItemOwnershipRepository.findAll())
+                    .extracting(BomiItemOwnership::getMemberId)
+                    .containsExactly(member.getId());
         });
     }
 
     @Test
-    void 필수_슬롯의_특별_아이템은_회수할_수_없다() {
+    void 필수_슬롯의_특별_아이템을_회수하면_입고_있던_회원만_기본_아이템으로_갈아입힌다() {
         // given
-        BomiItem specialTop = saveItem("특별 상의", BomiSlot.TOP, false);
-        Member member = saveMember("회원");
+        BomiItem defaultHair = saveItem("기본 단발", BomiSlot.HAIR, true);
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
+        Member wearer = saveMember("착용회원");
+        Member other = saveMember("다른회원");
+        own(wearer, specialHair);
+        own(other, specialHair);
+        Bomi wearerBomi = saveBomiWithHair(wearer, specialHair.getId());
+        Bomi otherBomi = saveBomiWithHair(other, specialHair.getId());
 
-        // when & then
-        assertThatThrownBy(() -> bomiAdminService.revokeItem(specialTop.getId(), member.getId()))
-                .isInstanceOf(CIllegalArgumentException.class)
-                .extracting("errorDetail")
-                .isEqualTo(ErrorDetail.INVALID_INPUT_VALUE);
+        // when
+        bomiAdminService.revokeItem(specialHair.getId(), wearer.getId());
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(bomiItemOwnershipRepository.findAll())
+                    .extracting(BomiItemOwnership::getMemberId)
+                    .containsExactly(other.getId());
+            BomiLook wearerLook = bomiRepository.findById(wearerBomi.getId()).orElseThrow().getLook();
+            softly.assertThat(wearerLook.getHairItemId()).isEqualTo(defaultHair.getId());
+            softly.assertThat(wearerLook.getFaceItemId()).isEqualTo(3L);
+            softly.assertThat(wearerLook.getTopItemId()).isEqualTo(5L);
+            softly.assertThat(bomiRepository.findById(otherBomi.getId()).orElseThrow().getLook().getHairItemId())
+                    .isEqualTo(specialHair.getId());
+        });
+    }
+
+    @Test
+    void 필수_슬롯의_특별_아이템을_입지_않은_회원에게서_회수하면_보유만_지운다() {
+        // given
+        BomiItem defaultHair = saveItem("기본 단발", BomiSlot.HAIR, true);
+        BomiItem specialHair = saveItem("무지개 머리", BomiSlot.HAIR, false);
+        Member member = saveMember("미착용회원");
+        own(member, specialHair);
+        Bomi bomi = saveBomiWithHair(member, defaultHair.getId());
+
+        // when
+        bomiAdminService.revokeItem(specialHair.getId(), member.getId());
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(bomiItemOwnershipRepository.count()).isZero();
+            softly.assertThat(bomiRepository.findById(bomi.getId()).orElseThrow().getLook().getHairItemId())
+                    .isEqualTo(defaultHair.getId());
+        });
     }
 
     @Test
@@ -655,6 +693,20 @@ class BomiAdminServiceTest {
         bomiItemOwnershipRepository.save(BomiItemOwnership.builder()
                 .memberId(member.getId())
                 .itemId(item.getId())
+                .build());
+    }
+
+    private Bomi saveBomiWithHair(Member member, Long hairItemId) {
+        return bomiRepository.save(Bomi.builder()
+                .memberId(member.getId())
+                .look(BomiLook.builder()
+                        .pose(BomiPose.STANDING)
+                        .hairItemId(hairItemId)
+                        .faceItemId(3L)
+                        .topItemId(5L)
+                        .bottomItemId(6L)
+                        .shoesItemId(7L)
+                        .build())
                 .build());
     }
 

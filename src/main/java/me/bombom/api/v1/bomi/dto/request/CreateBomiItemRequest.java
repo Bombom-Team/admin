@@ -23,7 +23,7 @@ public record CreateBomiItemRequest(
 
         @NotNull
         @Schema(
-                description = "모든 회원이 가진 기본 아이템인지. false(특별 아이템)는 HEAD·NECK·BACK 슬롯만 가능하다",
+                description = "모든 회원이 가진 기본 아이템인지. false(특별 아이템)는 부여받은 회원만 입을 수 있다",
                 requiredMode = RequiredMode.REQUIRED
         )
         Boolean isBasic,

@@ -70,7 +70,7 @@ public interface BomiAdminControllerApi {
     @Operation(summary = "봄이 아이템 추가", description = """
             이미지 업로드 API로 올린 이미지 URL로 아이템을 추가합니다.
             규칙: BODY 슬롯 불가, 레이어 1~4개, 한 아이템 안 zIndex·imageUrl 중복 불가, BLINK는 FACE에서만, BASE 1개 이상,
-            특별 아이템(isBasic=false)은 HEAD·NECK·BACK만, imageUrl은 봄이 버킷 items/ 이미지여야 합니다.
+            imageUrl은 봄이 버킷 items/ 이미지여야 합니다.
             추가한 아이템은 바로 공개되고, 그 슬롯의 맨 뒤 표시 순서를 받습니다. 응답은 목록 조회와 같은 형식입니다.
             """)
     @ApiResponses({
@@ -177,7 +177,7 @@ public interface BomiAdminControllerApi {
     );
 
     @Operation(summary = "아이템 회수", description = """
-            회원에게서 아이템을 회수합니다. 착용 중이면 그 슬롯을 비웁니다.
+            회원에게서 아이템을 회수합니다. 착용 중이면 필수 슬롯은 그 슬롯의 기본 아이템으로 갈아입히고, 선택 슬롯은 비웁니다.
             보유하지 않은 회원이어도 성공합니다. 기본 아이템은 회수할 수 없습니다.
             """)
     @ApiResponses({

@@ -2,7 +2,6 @@ package me.bombom.api.v1.bomi.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -25,7 +24,6 @@ import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnerCount;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
-import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorContextKeys;
 import me.bombom.api.v1.common.exception.ErrorDetail;
@@ -54,7 +52,7 @@ public class BomiAdminService {
     private final BomiItemRepository bomiItemRepository;
     private final BomiItemImageRepository bomiItemImageRepository;
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
-    private final BomiRepository bomiRepository;
+    private final BomiRedresser bomiRedresser;
     private final BomiBadgeRepository bomiBadgeRepository;
     private final MemberRepository memberRepository;
     private final Clock clock;
@@ -133,13 +131,13 @@ public class BomiAdminService {
     }
 
     /**
-     * 보유를 지우고, 착용 중이면 그 슬롯을 비운다. 보유하지 않은 회원이어도 그대로 성공한다.
+     * 보유를 지우고, 착용 중이면 필수 슬롯은 기본 아이템으로 갈아입히고 선택 슬롯은 비운다. 보유하지 않은 회원이어도 그대로 성공한다.
      */
     @Transactional
     public void revokeItem(Long itemId, Long memberId) {
-        findSpecialItem(itemId, "revokeItem");
+        BomiItem item = findSpecialItem(itemId, "revokeItem");
         bomiItemOwnershipRepository.deleteByItemIdAndMemberId(itemId, memberId);
-        bomiRepository.clearEquippedItem(memberId, itemId, LocalDateTime.now(clock));
+        bomiRedresser.redressWearer(item, memberId);
     }
 
     /**
@@ -153,13 +151,6 @@ public class BomiAdminService {
                     .addContext(ErrorContextKeys.OPERATION, operation)
                     .addContext("itemId", itemId)
                     .addContext("reason", "기본 아이템은 모든 회원이 가지고 있어 부여·회수할 수 없습니다");
-        }
-        if (item.getSlot().isRequired()) {
-            throw new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE)
-                    .addContext(ErrorContextKeys.OPERATION, operation)
-                    .addContext("itemId", itemId)
-                    .addContext("slot", item.getSlot())
-                    .addContext("reason", "필수 슬롯 아이템은 회수할 때 대신 입힐 아이템 규칙이 없어 아직 부여·회수할 수 없습니다");
         }
         return item;
     }

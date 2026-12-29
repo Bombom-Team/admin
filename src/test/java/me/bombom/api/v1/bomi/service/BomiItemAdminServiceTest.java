@@ -65,7 +65,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = Replace.NONE)
-@Import({BomiItemAdminService.class, BomiAvifValidator.class, QuerydslConfig.class, TimeConfig.class})
+@Import({BomiItemAdminService.class, BomiAvifValidator.class, BomiRedresser.class, QuerydslConfig.class, TimeConfig.class})
 class BomiItemAdminServiceTest {
 
     private static final String S3_URL = "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/";
@@ -393,11 +393,18 @@ class BomiItemAdminServiceTest {
     }
 
     @Test
-    void 필수_슬롯에_특별_아이템을_추가하면_거절한다() {
-        assertCreateRejected(
-                request("VIP 후드", BomiSlot.TOP, false, layer("top.avif", 30, BomiImageRole.BASE)),
-                "특별 아이템(isBasic=false)은 선택 슬롯(HEAD·NECK·BACK)에만 추가할 수 있습니다"
-        );
+    void 필수_슬롯에도_특별_아이템을_추가한다() {
+        // given
+        CreateBomiItemRequest request = request("무지개 머리", BomiSlot.HAIR, false, layer("hair.avif", 50, BomiImageRole.BASE));
+
+        // when
+        BomiItemResponse response = bomiItemAdminService.createItem(request);
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.isBasic()).isFalse();
+            softly.assertThat(response.slot()).isEqualTo(BomiSlot.HAIR);
+        });
     }
 
     @Test
