@@ -32,6 +32,18 @@ public class BomiRedresser {
         );
     }
 
+    /**
+     * 기본 아이템을 특별로 바꿀 때 쓴다. 예전에 특별이었을 때 부여받아 보유 기록이 남아 있는 회원은 그대로 입는다.
+     */
+    public long redressWearersWithoutOwnership(BomiItem item) {
+        return bomiRepository.redressWearersWithoutOwnership(
+                item.getSlot(),
+                item.getId(),
+                findReplacementItemId(item.getSlot()),
+                LocalDateTime.now(clock)
+        );
+    }
+
     public void redressWearer(BomiItem item, Long memberId) {
         bomiRepository.redressWearer(
                 memberId,

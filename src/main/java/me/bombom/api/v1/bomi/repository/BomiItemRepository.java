@@ -7,6 +7,7 @@ import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -36,4 +37,8 @@ public interface BomiItemRepository extends JpaRepository<BomiItem, Long> {
             ORDER BY i.id
             """)
     List<BomiItem> findAllVisibleDefaultBySlot(@Param("slot") BomiSlot slot);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM BomiItem i WHERE i.id = :id")
+    void deleteByIdDirectly(@Param("id") Long id);
 }

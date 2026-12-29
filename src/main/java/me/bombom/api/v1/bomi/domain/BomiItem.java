@@ -81,4 +81,8 @@ public class BomiItem extends BaseEntity {
     public void changeVisibility(boolean isVisible) {
         this.isVisible = isVisible;
     }
+
+    public void changeBasic(boolean isBasic) {
+        this.isBasic = isBasic;
+    }
 }

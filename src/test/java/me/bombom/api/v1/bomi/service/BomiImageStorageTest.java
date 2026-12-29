@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import io.awspring.cloud.s3.ObjectMetadata;
@@ -161,6 +163,52 @@ class BomiImageStorageTest {
         // when & then
         assertThatThrownBy(() -> storage.activate("items/top-abc.avif"))
                 .isInstanceOf(CServerErrorException.class);
+    }
+
+    @Test
+    void 어드민에서_올린_이미지에_삭제_태그를_붙인다() {
+        // given
+        String objectKey = "items/top-1b7c0e2a-3f4d-4c5e-8a9b-0c1d2e3f4a5b.avif";
+        ArgumentCaptor<PutObjectTaggingRequest> captor = ArgumentCaptor.forClass(PutObjectTaggingRequest.class);
+
+        // when
+        storage.markDeleted(ITEMS_URL + objectKey.substring("items/".length()));
+
+        // then
+        verify(s3Client).putObjectTagging(captor.capture());
+        PutObjectTaggingRequest request = captor.getValue();
+        assertSoftly(softly -> {
+            softly.assertThat(request.key()).isEqualTo(objectKey);
+            softly.assertThat(request.tagging().tagSet())
+                    .singleElement()
+                    .satisfies(tag -> softly.assertThat(tag.value()).isEqualTo("DELETED"));
+        });
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/items/hair-basic-male-1-v2.avif",
+            "https://other-bucket.s3.ap-northeast-2.amazonaws.com/items/top-1b7c0e2a-3f4d-4c5e-8a9b-0c1d2e3f4a5b.avif",
+            "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/guides/top-1b7c0e2a-3f4d-4c5e-8a9b-0c1d2e3f4a5b.avif"
+    })
+    void 시드_이미지나_다른_경로_이미지에는_삭제_태그를_붙이지_않는다(String imageUrl) {
+        // when
+        storage.markDeleted(imageUrl);
+
+        // then
+        verify(s3Client, never()).putObjectTagging(any(PutObjectTaggingRequest.class));
+    }
+
+    @Test
+    void 삭제_태그를_붙일_이미지가_이미_없으면_넘어간다() {
+        // given
+        given(s3Client.putObjectTagging(any(PutObjectTaggingRequest.class)))
+                .willThrow(NoSuchKeyException.builder().statusCode(404).message("없는 키").build());
+
+        // when & then
+        assertThatCode(() -> storage.markDeleted(ITEMS_URL + "top-1b7c0e2a-3f4d-4c5e-8a9b-0c1d2e3f4a5b.avif"))
+                .doesNotThrowAnyException();
     }
 
     @Test

@@ -15,12 +15,15 @@ import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
@@ -123,6 +126,35 @@ public interface BomiAdminControllerApi {
     BomiItemVisibilityResponse changeVisibility(
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
             @Valid @RequestBody ChangeBomiItemVisibilityRequest request
+    );
+
+    @Operation(summary = "아이템 기본·특별 여부 변경", description = """
+            기본으로 바꾸면 모든 회원이 갖게 됩니다. 남아 있는 보유 기록은 지우지 않습니다.
+            특별로 바꾸면 보유 기록 없이 입고 있던 회원을 갈아입힙니다. 필수 슬롯은 그 슬롯의 기본 아이템으로, 선택 슬롯은 비웁니다.
+            꾸민 적 없는 회원에게 보여 주는 기본 아이템(isDefault)은 특별로 바꿀 수 없고, 맨몸(BODY)은 바꿀 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템을 특별로 변경, 맨몸 변경, 잘못된 요청 값", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemBasicResponse changeBasic(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody ChangeBomiItemBasicRequest request
+    );
+
+    @Operation(summary = "아이템 삭제", description = """
+            아이템을 삭제합니다. 입고 있던 회원을 갈아입히고(필수 슬롯은 기본 아이템, 선택 슬롯은 비움) 보유 기록도 함께 지웁니다.
+            PROD에서는 어드민에서 올린 이미지에 S3 삭제 태그를 붙여 Lifecycle 규칙이 지우게 합니다. DEV에서는 S3를 건드리지 않습니다.
+            기본 아이템(isDefault)과 맨몸(BODY)은 삭제할 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "삭제 성공"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템·맨몸 삭제", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    BomiItemDeleteResponse deleteItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
     );
 
     @Operation(summary = "아이템 보유자 목록 조회", description = "아이템을 부여받은 회원을 부여일 최신순으로 조회합니다.")

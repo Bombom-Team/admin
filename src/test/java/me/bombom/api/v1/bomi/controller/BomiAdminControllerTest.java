@@ -30,12 +30,15 @@ import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
@@ -421,6 +424,55 @@ class BomiAdminControllerTest extends ControllerTestSupport {
         mockMvc.perform(patch("/admin/api/v1/bomi/items/1/visibility")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("isVisible", false))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 기본_특별_여부_변경은_200으로_바뀐_값과_갈아입힌_인원을_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.changeBasic(eq(8L), any(ChangeBomiItemBasicRequest.class)))
+                .willReturn(new BomiItemBasicResponse(false, 3));
+
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8/basic")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("isBasic", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isBasic").value(false))
+                .andExpect(jsonPath("$.redressedCount").value(3));
+        verify(bomiItemAdminService).changeBasic(eq(8L), argThat(request -> !request.isBasic()));
+    }
+
+    @Test
+    void 기본_특별_여부_변경_요청에_isBasic이_없으면_400() throws Exception {
+        // when & then
+        mockMvc.perform(patch("/admin/api/v1/bomi/items/8/basic")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).changeBasic(any(), any());
+    }
+
+    @Test
+    void 아이템_삭제는_200으로_갈아입힌_인원과_지운_보유_수를_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.deleteItem(8L)).willReturn(new BomiItemDeleteResponse(2, 5));
+
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/bomi/items/8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.redressedCount").value(2))
+                .andExpect(jsonPath("$.revokedOwnerCount").value(5));
+    }
+
+    @Test
+    void 기본_아이템을_삭제하면_400() throws Exception {
+        // given
+        given(bomiItemAdminService.deleteItem(1L))
+                .willThrow(new CIllegalArgumentException(ErrorDetail.INVALID_INPUT_VALUE));
+
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/bomi/items/1"))
                 .andExpect(status().isBadRequest());
     }
 

@@ -7,12 +7,15 @@ import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
@@ -108,6 +111,23 @@ public class BomiAdminController implements BomiAdminControllerApi {
             @Valid @RequestBody ChangeBomiItemVisibilityRequest request
     ) {
         return bomiItemAdminService.changeVisibility(itemId, request);
+    }
+
+    @Override
+    @PatchMapping("/items/{itemId}/basic")
+    public BomiItemBasicResponse changeBasic(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody ChangeBomiItemBasicRequest request
+    ) {
+        return bomiItemAdminService.changeBasic(itemId, request);
+    }
+
+    @Override
+    @DeleteMapping("/items/{itemId}")
+    public BomiItemDeleteResponse deleteItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
+    ) {
+        return bomiItemAdminService.deleteItem(itemId);
     }
 
     @Override

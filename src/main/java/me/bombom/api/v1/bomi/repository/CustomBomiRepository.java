@@ -9,5 +9,7 @@ public interface CustomBomiRepository {
 
     long redressWearers(BomiSlot slot, Long itemId, Long replacementItemId, LocalDateTime now);
 
+    long redressWearersWithoutOwnership(BomiSlot slot, Long itemId, Long replacementItemId, LocalDateTime now);
+
     long redressWearer(Long memberId, BomiSlot slot, Long itemId, Long replacementItemId, LocalDateTime now);
 }

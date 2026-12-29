@@ -8,6 +8,12 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
+import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
+import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
+import me.bombom.api.v1.common.config.datasource.DataSourceContextHolder;
+import org.springframework.context.ApplicationEventPublisher;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
@@ -46,6 +52,8 @@ public class BomiItemAdminService {
     private final BomiImageStorage bomiImageStorage;
     private final BomiRepository bomiRepository;
     private final BomiRedresser bomiRedresser;
+    private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 모든 파일의 AVIF 검사를 끝낸 뒤에 올린다. 하나라도 잘못되면 아무것도 올리지 않는다. 올리는 도중 실패하면 앞서 올린 이미지는 PENDING으로 남아 Lifecycle 규칙이 지운다.
@@ -231,6 +239,71 @@ public class BomiItemAdminService {
         }
         item.changeVisibility(false);
         return new BomiItemVisibilityResponse(false, bomiRedresser.redressAllWearers(item));
+    }
+
+    /**
+     * 기본으로 바꾸면 모든 회원이 갖게 되므로 갈아입힐 회원이 없다. 남아 있는 보유 기록은 지우지 않아, 다시 특별로 바꾸면 그 회원들은 계속 갖는다. 특별로 바꾸면 보유
+     * 기록 없이 입고 있던 회원을 갈아입힌다.
+     */
+    @Transactional
+    public BomiItemBasicResponse changeBasic(Long itemId, ChangeBomiItemBasicRequest request) {
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        if (item.getSlot() == BomiSlot.BODY) {
+            throw invalid("맨몸(BODY)은 기본·특별 여부를 바꿀 수 없습니다")
+                    .addContext("itemId", itemId);
+        }
+        if (request.isBasic()) {
+            item.changeBasic(true);
+            return new BomiItemBasicResponse(true, 0);
+        }
+        if (item.isDefault()) {
+            throw invalid("꾸민 적 없는 회원에게 보여 주는 기본 아이템은 특별로 바꿀 수 없습니다")
+                    .addContext("itemId", itemId);
+        }
+        item.changeBasic(false);
+        return new BomiItemBasicResponse(false, bomiRedresser.redressWearersWithoutOwnership(item));
+    }
+
+    /**
+     * 입고 있던 회원을 갈아입힌 뒤 보유 기록, 이미지 행, 아이템 순서로 지운다. S3 이미지는 커밋 뒤 삭제 태그를 붙여 Lifecycle 규칙이 지운다. DEV DB 요청이면 S3는
+     * 건드리지 않는다(DEV·PROD가 같은 버킷을 쓰므로).
+     */
+    @Transactional
+    public BomiItemDeleteResponse deleteItem(Long itemId) {
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        if (item.isDefault() || item.getSlot() == BomiSlot.BODY) {
+            throw invalid("기본 아이템과 맨몸(BODY)은 삭제할 수 없습니다")
+                    .addContext("itemId", itemId);
+        }
+        List<String> imageUrls = bomiItemImageRepository.findAllByItemId(itemId)
+                .stream()
+                .map(BomiItemImage::getImageUrl)
+                .toList();
+        // 회수(보유 → 봄이)와 같은 순서로 잠가 데드락을 피한다
+        int revokedOwnerCount = bomiItemOwnershipRepository.deleteAllByItemId(itemId);
+        long redressedCount = bomiRedresser.redressAllWearers(item);
+        bomiItemImageRepository.deleteAllByItemId(itemId);
+        bomiItemRepository.deleteByIdDirectly(itemId);
+        if (!DataSourceContextHolder.DEV.equals(DataSourceContextHolder.getContext())) {
+            eventPublisher.publishEvent(new BomiItemDeletedEvent(itemId, findUnusedImageUrls(imageUrls)));
+        }
+        return new BomiItemDeleteResponse(redressedCount, revokedOwnerCount);
+    }
+
+    // 다른 아이템이 같은 이미지를 쓰고 있으면 지우지 않는다
+    private List<String> findUnusedImageUrls(List<String> imageUrls) {
+        if (imageUrls.isEmpty()) {
+            return imageUrls;
+        }
+        Set<String> usedUrls = bomiItemImageRepository.findAllByImageUrlIn(imageUrls)
+                .stream()
+                .map(BomiItemImage::getImageUrl)
+                .collect(Collectors.toSet());
+        return imageUrls.stream()
+                .filter(imageUrl -> !usedUrls.contains(imageUrl))
+                .toList();
     }
 
     private CIllegalArgumentException itemNotFound(Long itemId) {
