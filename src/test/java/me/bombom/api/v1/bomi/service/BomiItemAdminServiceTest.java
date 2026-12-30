@@ -982,6 +982,37 @@ class BomiItemAdminServiceTest {
     }
 
     @Test
+    void 비공개_조건은_기준값을_0으로_저장한다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+
+        // when
+        bomiItemAdminService.saveUnlockCondition(cape.getId(), new SaveBomiUnlockConditionRequest(BomiUnlockType.SECRET, 5));
+
+        // then
+        assertThat(bomiItemUnlockConditionRepository.findByItemId(cape.getId()))
+                .get()
+                .extracting(BomiItemUnlockCondition::getThreshold)
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 비공개가_아닌_조건의_기준값이_0이면_예외가_발생한다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiItemAdminService.saveUnlockCondition(
+                            cape.getId(),
+                            new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 0)
+                    ))
+                    .isInstanceOf(CIllegalArgumentException.class);
+            softly.assertThat(bomiItemUnlockConditionRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
     void 기본_아이템과_맨몸에는_해금_조건을_둘_수_없다() {
         // given
         BomiItem basic = saveItem("기본 모자", BomiSlot.HEAD, true, false);

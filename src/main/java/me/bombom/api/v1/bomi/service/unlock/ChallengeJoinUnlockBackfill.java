@@ -1,16 +1,17 @@
 package me.bombom.api.v1.bomi.service.unlock;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.bomi.domain.BomiUnlockType;
-import me.bombom.api.v1.bomi.repository.BomiItemUnlockRepository;
+import me.bombom.api.v1.challenge.repository.ChallengeParticipantRepository;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class ChallengeJoinUnlockBackfill implements BomiUnlockBackfill {
 
-    private final BomiItemUnlockRepository bomiItemUnlockRepository;
+    private final ChallengeParticipantRepository challengeParticipantRepository;
 
     @Override
     public BomiUnlockType type() {
@@ -18,7 +19,7 @@ public class ChallengeJoinUnlockBackfill implements BomiUnlockBackfill {
     }
 
     @Override
-    public void unlockQualifiedMembers(Long itemId, int threshold, LocalDateTime now) {
-        bomiItemUnlockRepository.insertIgnoreForStartedChallengeCountAtLeast(itemId, threshold, now.toLocalDate(), now);
+    public List<Long> findQualifiedMemberIds(int threshold, LocalDate today) {
+        return challengeParticipantRepository.findMemberIdsWithStartedChallengeCountAtLeast(threshold, today);
     }
 }

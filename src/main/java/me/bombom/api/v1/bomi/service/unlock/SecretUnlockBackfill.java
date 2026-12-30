@@ -1,6 +1,7 @@
 package me.bombom.api.v1.bomi.service.unlock;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiUnlockType;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ public class SecretUnlockBackfill implements BomiUnlockBackfill {
     }
 
     @Override
-    public void unlockQualifiedMembers(Long itemId, int threshold, LocalDateTime now) {
+    public List<Long> findQualifiedMemberIds(int threshold, LocalDate today) {
+        return List.of();
     }
 }

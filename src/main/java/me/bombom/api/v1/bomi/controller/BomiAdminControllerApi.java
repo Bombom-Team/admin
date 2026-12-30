@@ -164,6 +164,7 @@ public interface BomiAdminControllerApi {
             같은 요청을 다시 보내면 소급을 다시 실행합니다. 기준을 높여도 이미 받은 아이템은 회수하지 않습니다.
             비공개 아이템은 조건만 저장하고 지급하지 않습니다. 공개한 뒤 다시 저장하면 소급합니다.
             기본 아이템과 맨몸(BODY)에는 조건을 둘 수 없습니다.
+            비공개(SECRET) 조건의 기준값은 무시하고 0으로 저장합니다. 그 밖의 조건은 기준값이 1 이상이어야 합니다.
             """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공. 이번에 새로 지급한 회원 수를 준다"),

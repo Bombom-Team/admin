@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockRepository;
 import me.bombom.api.v1.bomi.service.unlock.BomiUnlockBackfill;
 import me.bombom.api.v1.bomi.domain.BomiUnlockType;
 import org.springframework.stereotype.Service;
@@ -17,17 +18,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BomiUnlockBackfillService {
 
+    private static final int INSERT_CHUNK_SIZE = 1000;
+
     private final Map<BomiUnlockType, BomiUnlockBackfill> backfills;
+    private final BomiItemUnlockRepository bomiItemUnlockRepository;
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
     private final Clock clock;
 
     public BomiUnlockBackfillService(
             List<BomiUnlockBackfill> backfills,
+            BomiItemUnlockRepository bomiItemUnlockRepository,
             BomiItemOwnershipRepository bomiItemOwnershipRepository,
             Clock clock
     ) {
         this.backfills = backfills.stream()
                 .collect(Collectors.toMap(BomiUnlockBackfill::type, Function.identity()));
+        this.bomiItemUnlockRepository = bomiItemUnlockRepository;
         this.bomiItemOwnershipRepository = bomiItemOwnershipRepository;
         this.clock = clock;
     }
@@ -41,7 +47,14 @@ public class BomiUnlockBackfillService {
             return 0;
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        backfills.get(condition.getType()).unlockQualifiedMembers(item.getId(), condition.getThreshold(), now);
-        return bomiItemOwnershipRepository.insertIgnoreFromUnlocks(item.getId(), now);
+        List<Long> memberIds = backfills.get(condition.getType())
+                .findQualifiedMemberIds(condition.getThreshold(), now.toLocalDate());
+        int grantedCount = 0;
+        for (int from = 0; from < memberIds.size(); from += INSERT_CHUNK_SIZE) {
+            List<Long> chunk = memberIds.subList(from, Math.min(from + INSERT_CHUNK_SIZE, memberIds.size()));
+            bomiItemUnlockRepository.insertIgnore(item.getId(), chunk, now);
+            grantedCount += bomiItemOwnershipRepository.insertIgnore(item.getId(), chunk, now);
+        }
+        return grantedCount;
     }
 }

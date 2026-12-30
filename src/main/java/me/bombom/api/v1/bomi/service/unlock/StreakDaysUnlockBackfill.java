@@ -1,16 +1,17 @@
 package me.bombom.api.v1.bomi.service.unlock;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.bombom.api.v1.bomi.domain.BomiUnlockType;
-import me.bombom.api.v1.bomi.repository.BomiItemUnlockRepository;
+import me.bombom.api.v1.bomi.repository.BomiContinueReadingRepository;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class StreakDaysUnlockBackfill implements BomiUnlockBackfill {
 
-    private final BomiItemUnlockRepository bomiItemUnlockRepository;
+    private final BomiContinueReadingRepository bomiContinueReadingRepository;
 
     @Override
     public BomiUnlockType type() {
@@ -18,7 +19,7 @@ public class StreakDaysUnlockBackfill implements BomiUnlockBackfill {
     }
 
     @Override
-    public void unlockQualifiedMembers(Long itemId, int threshold, LocalDateTime now) {
-        bomiItemUnlockRepository.insertIgnoreForMaxStreakAtLeast(itemId, threshold, now);
+    public List<Long> findQualifiedMemberIds(int threshold, LocalDate today) {
+        return bomiContinueReadingRepository.findMemberIdsWithMaxDayCountAtLeast(threshold);
     }
 }

@@ -14,8 +14,9 @@ public record SaveBomiUnlockConditionRequest(
         BomiUnlockType type,
 
         @NotNull
-        @Min(value = 1, message = "threshold는 1 이상이어야 합니다.")
-        @Schema(description = "기준값(회 또는 일). 1 이상", requiredMode = RequiredMode.REQUIRED)
+        @Min(value = 0, message = "threshold는 0 이상이어야 합니다.")
+        @Schema(description = "기준값(회 또는 일). SECRET이 아니면 1 이상이고, SECRET은 무시하고 0으로 저장한다",
+                requiredMode = RequiredMode.REQUIRED)
         Integer threshold
 ) {
 }

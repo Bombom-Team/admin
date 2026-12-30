@@ -18,12 +18,14 @@ public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwner
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             INSERT IGNORE INTO bomi_item_ownership (member_id, item_id, created_at, updated_at)
-            SELECT u.member_id, u.item_id, :now, :now
-            FROM bomi_item_unlock u
-            JOIN member m ON m.id = u.member_id
-            WHERE u.item_id = :itemId
+            SELECT m.id, :itemId, :now, :now FROM member m
+            WHERE m.id IN (:memberIds)
             """, nativeQuery = true)
-    int insertIgnoreFromUnlocks(@Param("itemId") Long itemId, @Param("now") LocalDateTime now);
+    int insertIgnore(
+            @Param("itemId") Long itemId,
+            @Param("memberIds") Collection<Long> memberIds,
+            @Param("now") LocalDateTime now
+    );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

@@ -12,6 +12,7 @@ import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
+import me.bombom.api.v1.bomi.domain.BomiUnlockType;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
@@ -290,12 +291,12 @@ public class BomiItemAdminService {
                 .stream()
                 .map(BomiItemImage::getImageUrl)
                 .toList();
-        // 회수(보유 → 봄이)와 같은 순서로 잠가 데드락을 피한다
+        // 회원 서버 해금(해금 기록 → 보유), 회수(보유 → 봄이)와 같은 순서로 잠가 데드락을 피한다
+        bomiItemUnlockConditionRepository.deleteByItemId(itemId);
+        bomiItemUnlockRepository.deleteAllByItemId(itemId);
         int revokedOwnerCount = bomiItemOwnershipRepository.deleteAllByItemId(itemId);
         long redressedCount = bomiRedresser.redressAllWearers(item);
         bomiItemImageRepository.deleteAllByItemId(itemId);
-        bomiItemUnlockConditionRepository.deleteByItemId(itemId);
-        bomiItemUnlockRepository.deleteAllByItemId(itemId);
         bomiItemRepository.deleteByIdDirectly(itemId);
         if (!DataSourceContextHolder.DEV.equals(DataSourceContextHolder.getContext())) {
             eventPublisher.publishEvent(new BomiItemDeletedEvent(itemId, findUnusedImageUrls(imageUrls)));
@@ -315,15 +316,27 @@ public class BomiItemAdminService {
             throw invalid("기본 아이템과 맨몸(BODY)에는 해금 조건을 둘 수 없습니다")
                     .addContext("itemId", itemId);
         }
+        int threshold = toThreshold(request);
         BomiItemUnlockCondition condition = bomiItemUnlockConditionRepository.findByItemId(itemId)
                 .orElseGet(() -> BomiItemUnlockCondition.builder()
                         .itemId(itemId)
                         .type(request.type())
-                        .threshold(request.threshold())
+                        .threshold(threshold)
                         .build());
-        condition.change(request.type(), request.threshold());
+        condition.change(request.type(), threshold);
         bomiItemUnlockConditionRepository.save(condition);
         return new SaveBomiUnlockConditionResponse(bomiUnlockBackfillService.backfill(item, condition));
+    }
+
+    private int toThreshold(SaveBomiUnlockConditionRequest request) {
+        if (request.type() == BomiUnlockType.SECRET) {
+            return 0;
+        }
+        if (request.threshold() < 1) {
+            throw invalid("비공개(SECRET)가 아닌 조건의 기준값은 1 이상이어야 합니다")
+                    .addContext("threshold", request.threshold());
+        }
+        return request.threshold();
     }
 
     @Transactional

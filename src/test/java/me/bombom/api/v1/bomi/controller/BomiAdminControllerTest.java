@@ -477,11 +477,11 @@ class BomiAdminControllerTest extends ControllerTestSupport {
     }
 
     @Test
-    void 해금_조건_기준값이_1보다_작으면_400() throws Exception {
+    void 해금_조건_기준값이_음수면_400() throws Exception {
         // when & then
         mockMvc.perform(put("/admin/api/v1/bomi/items/8/unlock-condition")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("type", "STREAK_DAYS", "threshold", 0))))
+                        .content(objectMapper.writeValueAsString(Map.of("type", "STREAK_DAYS", "threshold", -1))))
                 .andExpect(status().isBadRequest());
         verify(bomiItemAdminService, never()).saveUnlockCondition(any(), any());
     }

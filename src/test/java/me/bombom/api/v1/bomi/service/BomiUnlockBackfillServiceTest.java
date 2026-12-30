@@ -115,10 +115,10 @@ class BomiUnlockBackfillServiceTest {
         LocalDate today = LocalDate.now(clock);
         Challenge started = saveChallenge(today, 1);
         Challenge notStarted = saveChallenge(today.plusDays(1), 2);
-        Member startedTwice = saveMember("두번");
+        Member joinedStarted = saveMember("시작된참여");
         Member onlyNotStarted = saveMember("시작전");
-        saveParticipant(started, startedTwice);
-        saveParticipant(notStarted, startedTwice);
+        saveParticipant(started, joinedStarted);
+        saveParticipant(notStarted, joinedStarted);
         saveParticipant(notStarted, onlyNotStarted);
 
         int grantedCount = bomiUnlockBackfillService.backfill(item, condition(item, BomiUnlockType.CHALLENGE_JOIN, 1));
@@ -127,7 +127,7 @@ class BomiUnlockBackfillServiceTest {
             softly.assertThat(grantedCount).isEqualTo(1);
             softly.assertThat(bomiItemOwnershipRepository.findAll())
                     .extracting(BomiItemOwnership::getMemberId)
-                    .containsExactly(startedTwice.getId());
+                    .containsExactly(joinedStarted.getId());
         });
     }
 
@@ -165,15 +165,52 @@ class BomiUnlockBackfillServiceTest {
     }
 
     @Test
-    void 비공개_조건은_아무에게도_지급하지_않는다() {
+    void 비공개_조건은_해금_기록이_남은_회원에게도_지급하지_않는다() {
         BomiItem item = saveItem(true);
-        saveMemberWithMaxStreak("회원", 100);
+        Member revoked = saveMemberWithMaxStreak("회수", 100);
+        saveUnlock(revoked, item);
 
-        int grantedCount = bomiUnlockBackfillService.backfill(item, condition(item, BomiUnlockType.SECRET, 1));
+        int grantedCount = bomiUnlockBackfillService.backfill(item, condition(item, BomiUnlockType.SECRET, 0));
 
         assertSoftly(softly -> {
             softly.assertThat(grantedCount).isZero();
-            softly.assertThat(bomiItemUnlockRepository.findAll()).isEmpty();
+            softly.assertThat(bomiItemOwnershipRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
+    void 회수된_회원은_바뀐_조건을_달성하지_않았으면_다시_지급하지_않는다() {
+        BomiItem item = saveItem(true);
+        Member revoked = saveMemberWithMaxStreak("회수", 3);
+        saveUnlock(revoked, item);
+
+        int grantedCount = bomiUnlockBackfillService.backfill(item, condition(item, BomiUnlockType.STREAK_DAYS, 100));
+
+        assertSoftly(softly -> {
+            softly.assertThat(grantedCount).isZero();
+            softly.assertThat(bomiItemOwnershipRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
+    void 탈퇴해_member_행이_없는_회원에게는_지급하지_않는다() {
+        BomiItem item = saveItem(true);
+        Member member = saveMemberWithMaxStreak("회원", 30);
+        bomiContinueReadingRepository.save(BomiContinueReading.builder()
+                .memberId(Long.MAX_VALUE)
+                .maxDayCount(30)
+                .build());
+
+        int grantedCount = bomiUnlockBackfillService.backfill(item, condition(item, BomiUnlockType.STREAK_DAYS, 30));
+
+        assertSoftly(softly -> {
+            softly.assertThat(grantedCount).isEqualTo(1);
+            softly.assertThat(bomiItemUnlockRepository.findAll())
+                    .extracting(BomiItemUnlock::getMemberId)
+                    .containsExactly(member.getId());
+            softly.assertThat(bomiItemOwnershipRepository.findAll())
+                    .extracting(BomiItemOwnership::getMemberId)
+                    .containsExactly(member.getId());
         });
     }
 
@@ -249,6 +286,13 @@ class BomiUnlockBackfillServiceTest {
                 .type(type)
                 .threshold(threshold)
                 .build();
+    }
+
+    private void saveUnlock(Member member, BomiItem item) {
+        bomiItemUnlockRepository.save(BomiItemUnlock.builder()
+                .memberId(member.getId())
+                .itemId(item.getId())
+                .build());
     }
 
     private Member saveMember(String nickname) {
