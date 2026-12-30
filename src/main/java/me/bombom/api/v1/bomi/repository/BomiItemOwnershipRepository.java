@@ -1,5 +1,6 @@
 package me.bombom.api.v1.bomi.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
@@ -13,6 +14,16 @@ import org.springframework.data.repository.query.Param;
 public interface BomiItemOwnershipRepository extends JpaRepository<BomiItemOwnership, Long> {
 
     List<BomiItemOwnership> findAllByItemIdAndMemberIdIn(Long itemId, Collection<Long> memberIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            INSERT IGNORE INTO bomi_item_ownership (member_id, item_id, created_at, updated_at)
+            SELECT u.member_id, u.item_id, :now, :now
+            FROM bomi_item_unlock u
+            JOIN member m ON m.id = u.member_id
+            WHERE u.item_id = :itemId
+            """, nativeQuery = true)
+    int insertIgnoreFromUnlocks(@Param("itemId") Long itemId, @Param("now") LocalDateTime now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
