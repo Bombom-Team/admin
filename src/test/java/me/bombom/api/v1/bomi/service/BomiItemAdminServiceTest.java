@@ -77,6 +77,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.multipart.MultipartFile;
@@ -85,6 +86,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 @DataJpaTest
 @RecordApplicationEvents
 @AutoConfigureTestDatabase(replace = Replace.NONE)
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:bomi_item_admin;MODE=MySQL;DB_CLOSE_DELAY=-1")
 @Import({
         BomiItemAdminService.class,
         BomiAvifValidator.class,

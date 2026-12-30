@@ -39,12 +39,14 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * 소급 지급에 MySQL 문법(INSERT IGNORE)을 쓰므로 테스트 설정의 MySQL 모드 H2를 쓴다.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = Replace.NONE)
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:bomi_unlock_backfill;MODE=MySQL;DB_CLOSE_DELAY=-1")
 @Import({
         BomiUnlockBackfillService.class,
         StreakDaysUnlockBackfill.class,
