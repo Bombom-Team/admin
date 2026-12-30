@@ -1,5 +1,6 @@
 package me.bombom.api.v1.bomi.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -14,6 +15,8 @@ import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
+import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
+import me.bombom.api.v1.bomi.domain.BomiUnlockType;
 import me.bombom.api.v1.bomi.domain.BomiLook;
 import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiMonthlyReading;
@@ -30,6 +33,7 @@ import me.bombom.api.v1.bomi.repository.BomiBadgeRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockConditionRepository;
 import me.bombom.api.v1.bomi.repository.BomiMonthlyReadingRepository;
 import me.bombom.api.v1.bomi.repository.BomiRepository;
 import me.bombom.api.v1.bomi.repository.BomiYearlyReadingRepository;
@@ -77,6 +81,9 @@ class BomiAdminServiceTest {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private BomiItemUnlockConditionRepository bomiItemUnlockConditionRepository;
 
     @Autowired
     private BomiBadgeRepository bomiBadgeRepository;
@@ -129,6 +136,29 @@ class BomiAdminServiceTest {
             softly.assertThat(items.get(1).ownerCount()).isEqualTo(2);
             softly.assertThat(items.get(1).slot()).isEqualTo(BomiSlot.NECK);
         });
+    }
+
+    @Test
+    void 아이템_목록에_해금_조건을_붙이고_조건이_없으면_null을_준다() {
+        // given
+        BomiItem medal = saveItem("다독왕 메달", BomiSlot.NECK, false);
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false);
+        bomiItemUnlockConditionRepository.save(BomiItemUnlockCondition.builder()
+                .itemId(cape.getId())
+                .type(BomiUnlockType.CHALLENGE_COMPLETE)
+                .threshold(1)
+                .build());
+
+        // when
+        List<BomiItemResponse> items = bomiAdminService.getItems();
+
+        // then
+        assertThat(items)
+                .extracting(BomiItemResponse::id, BomiItemResponse::unlockCondition)
+                .containsExactly(
+                        tuple(medal.getId(), null),
+                        tuple(cape.getId(), new BomiItemResponse.UnlockCondition(BomiUnlockType.CHALLENGE_COMPLETE, 1))
+                );
     }
 
     @Test

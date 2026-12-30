@@ -28,6 +28,9 @@ import java.util.stream.LongStream;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiMemberSort;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.domain.BomiUnlockType;
+import me.bombom.api.v1.bomi.dto.request.SaveBomiUnlockConditionRequest;
+import me.bombom.api.v1.bomi.dto.response.SaveBomiUnlockConditionResponse;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
 import me.bombom.api.v1.bomi.dto.request.BomiMembersRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
@@ -83,7 +86,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         new BomiItemResponse.Image("headband.avif", 80, BomiImageRole.BASE),
                         new BomiItemResponse.Image("headband-blink.avif", 81, BomiImageRole.BLINK)
                 ),
-                3L
+                3L,
+                new BomiItemResponse.UnlockCondition(BomiUnlockType.STREAK_DAYS, 30)
         )));
 
         // when & then
@@ -98,6 +102,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$[0].images[1].imageUrl").value("headband-blink.avif"))
                 .andExpect(jsonPath("$[0].images[1].zIndex").value(81))
                 .andExpect(jsonPath("$[0].images[1].role").value("BLINK"))
+                .andExpect(jsonPath("$[0].unlockCondition.type").value("STREAK_DAYS"))
+                .andExpect(jsonPath("$[0].unlockCondition.threshold").value(30))
                 .andExpect(jsonPath("$[0].ownerCount").value(3));
     }
 
@@ -254,7 +260,8 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         4,
                         List.of(ITEMS_URL + "face-a.avif"),
                         List.of(new BomiItemResponse.Image(ITEMS_URL + "face-a.avif", 60, BomiImageRole.BASE)),
-                        0L
+                        0L,
+                        null
                 ));
         Map<String, Object> request = Map.of(
                 "name", "웃는 얼굴",
@@ -451,6 +458,50 @@ class BomiAdminControllerTest extends ControllerTestSupport {
                         .content("{}"))
                 .andExpect(status().isBadRequest());
         verify(bomiItemAdminService, never()).changeBasic(any(), any());
+    }
+
+    @Test
+    void 해금_조건_저장은_200으로_새로_지급한_인원을_준다() throws Exception {
+        // given
+        given(bomiItemAdminService.saveUnlockCondition(eq(8L), any(SaveBomiUnlockConditionRequest.class)))
+                .willReturn(new SaveBomiUnlockConditionResponse(4));
+
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/8/unlock-condition")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("type", "CHALLENGE_COMPLETE", "threshold", 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grantedCount").value(4));
+        verify(bomiItemAdminService).saveUnlockCondition(eq(8L), argThat(request ->
+                request.type() == BomiUnlockType.CHALLENGE_COMPLETE && request.threshold() == 1));
+    }
+
+    @Test
+    void 해금_조건_기준값이_1보다_작으면_400() throws Exception {
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/8/unlock-condition")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("type", "STREAK_DAYS", "threshold", 0))))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).saveUnlockCondition(any(), any());
+    }
+
+    @Test
+    void 해금_조건_종류가_없으면_400() throws Exception {
+        // when & then
+        mockMvc.perform(put("/admin/api/v1/bomi/items/8/unlock-condition")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("threshold", 1))))
+                .andExpect(status().isBadRequest());
+        verify(bomiItemAdminService, never()).saveUnlockCondition(any(), any());
+    }
+
+    @Test
+    void 해금_조건_삭제는_204() throws Exception {
+        // when & then
+        mockMvc.perform(delete("/admin/api/v1/bomi/items/8/unlock-condition"))
+                .andExpect(status().isNoContent());
+        verify(bomiItemAdminService).deleteUnlockCondition(8L);
     }
 
     @Test

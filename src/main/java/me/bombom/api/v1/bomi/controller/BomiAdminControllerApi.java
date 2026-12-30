@@ -20,6 +20,7 @@ import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.SaveBomiUnlockConditionRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
@@ -29,6 +30,7 @@ import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.SaveBomiUnlockConditionResponse;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -154,6 +156,34 @@ public interface BomiAdminControllerApi {
             @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
     })
     BomiItemDeleteResponse deleteItem(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
+    );
+
+    @Operation(summary = "아이템 해금 조건 저장", description = """
+            특별 아이템의 해금 조건을 저장하고, 조건을 이미 달성한 회원에게 소급 지급합니다.
+            같은 요청을 다시 보내면 소급을 다시 실행합니다. 기준을 높여도 이미 받은 아이템은 회수하지 않습니다.
+            비공개 아이템은 조건만 저장하고 지급하지 않습니다. 공개한 뒤 다시 저장하면 소급합니다.
+            기본 아이템과 맨몸(BODY)에는 조건을 둘 수 없습니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "저장 성공. 이번에 새로 지급한 회원 수를 준다"),
+            @ApiResponse(responseCode = "400", description = "기본 아이템·맨몸이거나 요청 값이 잘못됨", content = @Content),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    SaveBomiUnlockConditionResponse saveUnlockCondition(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody SaveBomiUnlockConditionRequest request
+    );
+
+    @Operation(summary = "아이템 해금 조건 삭제", description = """
+            해금 조건을 지웁니다. 이미 받은 회원은 계속 가지고, 받지 못한 회원에게는 다시 보이지 않습니다.
+            조건이 없어도 성공합니다.
+            """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "삭제 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 아이템", content = @Content)
+    })
+    void deleteUnlockCondition(
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
     );
 

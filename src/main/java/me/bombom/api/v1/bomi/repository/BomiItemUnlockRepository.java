@@ -14,6 +14,10 @@ import org.springframework.data.repository.query.Param;
 public interface BomiItemUnlockRepository extends JpaRepository<BomiItemUnlock, Long> {
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM BomiItemUnlock u WHERE u.itemId = :itemId")
+    void deleteAllByItemId(@Param("itemId") Long itemId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             INSERT IGNORE INTO bomi_item_unlock (member_id, item_id, created_at, updated_at)
             SELECT c.member_id, :itemId, :now, :now

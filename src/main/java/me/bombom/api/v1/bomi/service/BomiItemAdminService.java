@@ -8,33 +8,38 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
-import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
-import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
-import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
-import me.bombom.api.v1.common.config.datasource.DataSourceContextHolder;
-import org.springframework.context.ApplicationEventPublisher;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
+import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
 import me.bombom.api.v1.bomi.domain.BomiPose;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
 import me.bombom.api.v1.bomi.dto.request.BomiItemOrderRequest;
+import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest.Layer;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.SaveBomiUnlockConditionRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
+import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
+import me.bombom.api.v1.bomi.dto.response.SaveBomiUnlockConditionResponse;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockConditionRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockRepository;
 import me.bombom.api.v1.bomi.repository.BomiRepository;
+import me.bombom.api.v1.common.config.datasource.DataSourceContextHolder;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
 import me.bombom.api.v1.common.exception.ErrorContextKeys;
 import me.bombom.api.v1.common.exception.ErrorDetail;
 import me.bombom.api.v1.file.dto.StoredFile;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -54,6 +59,9 @@ public class BomiItemAdminService {
     private final BomiRedresser bomiRedresser;
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final BomiItemUnlockConditionRepository bomiItemUnlockConditionRepository;
+    private final BomiItemUnlockRepository bomiItemUnlockRepository;
+    private final BomiUnlockBackfillService bomiUnlockBackfillService;
 
     /**
      * 모든 파일의 AVIF 검사를 끝낸 뒤에 올린다. 하나라도 잘못되면 아무것도 올리지 않는다. 올리는 도중 실패하면 앞서 올린 이미지는 PENDING으로 남아 Lifecycle 규칙이 지운다.
@@ -105,7 +113,7 @@ public class BomiItemAdminService {
                         .zIndex(layer.zIndex())
                         .build())
                 .toList());
-        return BomiItemResponse.of(item, itemImages, 0L);
+        return BomiItemResponse.of(item, itemImages, 0L, null);
     }
 
     @Transactional
@@ -242,8 +250,8 @@ public class BomiItemAdminService {
     }
 
     /**
-     * 기본으로 바꾸면 모든 회원이 갖게 되므로 갈아입힐 회원이 없다. 남아 있는 보유 기록은 지우지 않아, 다시 특별로 바꾸면 그 회원들은 계속 갖는다. 특별로 바꾸면 보유
-     * 기록 없이 입고 있던 회원을 갈아입힌다.
+     * 기본으로 바꾸면 모든 회원이 갖게 되므로 갈아입힐 회원이 없다. 남아 있는 보유 기록은 지우지 않아, 다시 특별로 바꾸면 그 회원들은 계속 갖는다. 특별로 바꾸면 보유 기록 없이 입고 있던 회원을
+     * 갈아입힌다.
      */
     @Transactional
     public BomiItemBasicResponse changeBasic(Long itemId, ChangeBomiItemBasicRequest request) {
@@ -255,6 +263,7 @@ public class BomiItemAdminService {
         }
         if (request.isBasic()) {
             item.changeBasic(true);
+            bomiItemUnlockConditionRepository.deleteByItemId(itemId);
             return new BomiItemBasicResponse(true, 0);
         }
         if (item.isDefault()) {
@@ -266,8 +275,8 @@ public class BomiItemAdminService {
     }
 
     /**
-     * 입고 있던 회원을 갈아입힌 뒤 보유 기록, 이미지 행, 아이템 순서로 지운다. S3 이미지는 커밋 뒤 삭제 태그를 붙여 Lifecycle 규칙이 지운다. DEV DB 요청이면 S3는
-     * 건드리지 않는다(DEV·PROD가 같은 버킷을 쓰므로).
+     * 입고 있던 회원을 갈아입힌 뒤 보유 기록, 이미지 행, 아이템 순서로 지운다. S3 이미지는 커밋 뒤 삭제 태그를 붙여 Lifecycle 규칙이 지운다. DEV DB 요청이면 S3는 건드리지
+     * 않는다(DEV·PROD가 같은 버킷을 쓰므로).
      */
     @Transactional
     public BomiItemDeleteResponse deleteItem(Long itemId) {
@@ -285,11 +294,43 @@ public class BomiItemAdminService {
         int revokedOwnerCount = bomiItemOwnershipRepository.deleteAllByItemId(itemId);
         long redressedCount = bomiRedresser.redressAllWearers(item);
         bomiItemImageRepository.deleteAllByItemId(itemId);
+        bomiItemUnlockConditionRepository.deleteByItemId(itemId);
+        bomiItemUnlockRepository.deleteAllByItemId(itemId);
         bomiItemRepository.deleteByIdDirectly(itemId);
         if (!DataSourceContextHolder.DEV.equals(DataSourceContextHolder.getContext())) {
             eventPublisher.publishEvent(new BomiItemDeletedEvent(itemId, findUnusedImageUrls(imageUrls)));
         }
         return new BomiItemDeleteResponse(redressedCount, revokedOwnerCount);
+    }
+
+    /**
+     * 조건을 저장하고 이미 달성한 회원에게 소급 지급한다. 같은 요청을 다시 보내면 소급을 다시 실행한다. 기준을 높여도 이미 받은 아이템은 회수하지 않는다. 아이템 행을 잠가 같은 아이템의 부여·회수와
+     * 동시에 실행되지 않게 한다.
+     */
+    @Transactional
+    public SaveBomiUnlockConditionResponse saveUnlockCondition(Long itemId, SaveBomiUnlockConditionRequest request) {
+        BomiItem item = bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        if (item.isBasic() || item.getSlot() == BomiSlot.BODY) {
+            throw invalid("기본 아이템과 맨몸(BODY)에는 해금 조건을 둘 수 없습니다")
+                    .addContext("itemId", itemId);
+        }
+        BomiItemUnlockCondition condition = bomiItemUnlockConditionRepository.findByItemId(itemId)
+                .orElseGet(() -> BomiItemUnlockCondition.builder()
+                        .itemId(itemId)
+                        .type(request.type())
+                        .threshold(request.threshold())
+                        .build());
+        condition.change(request.type(), request.threshold());
+        bomiItemUnlockConditionRepository.save(condition);
+        return new SaveBomiUnlockConditionResponse(bomiUnlockBackfillService.backfill(item, condition));
+    }
+
+    @Transactional
+    public void deleteUnlockCondition(Long itemId) {
+        bomiItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> itemNotFound(itemId));
+        bomiItemUnlockConditionRepository.deleteByItemId(itemId);
     }
 
     // 다른 아이템이 같은 이미지를 쓰고 있으면 지우지 않는다
