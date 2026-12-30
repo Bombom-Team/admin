@@ -12,6 +12,7 @@ import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemVisibilityRequest;
 import me.bombom.api.v1.bomi.dto.request.CreateBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.GrantBomiItemRequest;
 import me.bombom.api.v1.bomi.dto.request.RenameBomiItemRequest;
+import me.bombom.api.v1.bomi.dto.request.SaveBomiUnlockConditionRequest;
 import me.bombom.api.v1.bomi.dto.response.BomiImageUploadResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemOwnerResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
@@ -21,6 +22,7 @@ import me.bombom.api.v1.bomi.dto.response.BomiItemVisibilityResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemWearerCountResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiMemberMetricResponse;
 import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
+import me.bombom.api.v1.bomi.dto.response.SaveBomiUnlockConditionResponse;
 import me.bombom.api.v1.bomi.service.BomiAdminService;
 import me.bombom.api.v1.bomi.service.BomiItemAdminService;
 import org.springframework.data.domain.Page;
@@ -128,6 +130,24 @@ public class BomiAdminController implements BomiAdminControllerApi {
             @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
     ) {
         return bomiItemAdminService.deleteItem(itemId);
+    }
+
+    @Override
+    @PutMapping("/items/{itemId}/unlock-condition")
+    public SaveBomiUnlockConditionResponse saveUnlockCondition(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId,
+            @Valid @RequestBody SaveBomiUnlockConditionRequest request
+    ) {
+        return bomiItemAdminService.saveUnlockCondition(itemId, request);
+    }
+
+    @Override
+    @DeleteMapping("/items/{itemId}/unlock-condition")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUnlockCondition(
+            @PathVariable @Positive(message = "itemId는 1 이상의 값이어야 합니다.") Long itemId
+    ) {
+        bomiItemAdminService.deleteUnlockCondition(itemId);
     }
 
     @Override

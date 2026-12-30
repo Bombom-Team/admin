@@ -56,6 +56,18 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import me.bombom.api.v1.common.config.datasource.DataSourceContextHolder;
 import me.bombom.api.v1.bomi.dto.request.ChangeBomiItemBasicRequest;
+import me.bombom.api.v1.bomi.dto.request.SaveBomiUnlockConditionRequest;
+import me.bombom.api.v1.bomi.dto.response.SaveBomiUnlockConditionResponse;
+import me.bombom.api.v1.bomi.domain.BomiContinueReading;
+import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
+import me.bombom.api.v1.bomi.domain.BomiUnlockType;
+import me.bombom.api.v1.bomi.repository.BomiContinueReadingRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockConditionRepository;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockRepository;
+import me.bombom.api.v1.bomi.service.unlock.ChallengeCompleteUnlockBackfill;
+import me.bombom.api.v1.bomi.service.unlock.ChallengeJoinUnlockBackfill;
+import me.bombom.api.v1.bomi.service.unlock.SecretUnlockBackfill;
+import me.bombom.api.v1.bomi.service.unlock.StreakDaysUnlockBackfill;
 import me.bombom.api.v1.bomi.dto.response.BomiItemBasicResponse;
 import me.bombom.api.v1.bomi.dto.response.BomiItemDeleteResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +77,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.multipart.MultipartFile;
@@ -73,7 +86,19 @@ import software.amazon.awssdk.services.s3.S3Client;
 @DataJpaTest
 @RecordApplicationEvents
 @AutoConfigureTestDatabase(replace = Replace.NONE)
-@Import({BomiItemAdminService.class, BomiAvifValidator.class, BomiRedresser.class, QuerydslConfig.class, TimeConfig.class})
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:bomi_item_admin;MODE=MySQL;DB_CLOSE_DELAY=-1")
+@Import({
+        BomiItemAdminService.class,
+        BomiAvifValidator.class,
+        BomiRedresser.class,
+        BomiUnlockBackfillService.class,
+        StreakDaysUnlockBackfill.class,
+        ChallengeJoinUnlockBackfill.class,
+        ChallengeCompleteUnlockBackfill.class,
+        SecretUnlockBackfill.class,
+        QuerydslConfig.class,
+        TimeConfig.class
+})
 class BomiItemAdminServiceTest {
 
     private static final String S3_URL = "https://bombom-bomi.s3.ap-northeast-2.amazonaws.com/";
@@ -108,6 +133,15 @@ class BomiItemAdminServiceTest {
 
     @MockitoBean
     private BomiImageStorage bomiImageStorage;
+
+    @Autowired
+    private BomiItemUnlockConditionRepository bomiItemUnlockConditionRepository;
+
+    @Autowired
+    private BomiItemUnlockRepository bomiItemUnlockRepository;
+
+    @Autowired
+    private BomiContinueReadingRepository bomiContinueReadingRepository;
 
     @Autowired
     private ApplicationEvents applicationEvents;
@@ -866,6 +900,181 @@ class BomiItemAdminServiceTest {
     }
 
     @Test
+    void 해금_조건이_붙은_특별_아이템을_기본으로_바꾸면_조건을_지운다() {
+        // given
+        BomiItem medal = saveItem("메달", BomiSlot.NECK, false, false);
+        saveCondition(medal, BomiUnlockType.STREAK_DAYS, 30);
+
+        // when
+        bomiItemAdminService.changeBasic(medal.getId(), new ChangeBomiItemBasicRequest(true));
+
+        // then
+        assertThat(bomiItemUnlockConditionRepository.findByItemId(medal.getId())).isEmpty();
+    }
+
+    @Test
+    void 해금_조건을_저장하면_이미_달성한_회원에게_지급하고_새로_지급한_수를_준다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+        Member achieved = saveMemberWithMaxStreak("달성", 30);
+        saveMemberWithMaxStreak("미달", 29);
+
+        // when
+        SaveBomiUnlockConditionResponse response = bomiItemAdminService.saveUnlockCondition(
+                cape.getId(),
+                new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 30)
+        );
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.grantedCount()).isEqualTo(1);
+            softly.assertThat(bomiItemOwnershipRepository.findAll())
+                    .extracting(BomiItemOwnership::getMemberId)
+                    .containsExactly(achieved.getId());
+        });
+    }
+
+    @Test
+    void 해금_조건을_다시_저장하면_종류와_기준을_바꾸고_소급을_다시_실행한다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+        saveCondition(cape, BomiUnlockType.SECRET, 1);
+        saveMemberWithMaxStreak("달성", 10);
+
+        // when
+        SaveBomiUnlockConditionResponse response = bomiItemAdminService.saveUnlockCondition(
+                cape.getId(),
+                new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 10)
+        );
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.grantedCount()).isEqualTo(1);
+            softly.assertThat(bomiItemUnlockConditionRepository.findAll())
+                    .extracting(BomiItemUnlockCondition::getType, BomiItemUnlockCondition::getThreshold)
+                    .containsExactly(tuple(BomiUnlockType.STREAK_DAYS, 10));
+        });
+    }
+
+    @Test
+    void 비공개_아이템에_해금_조건을_저장하면_조건만_저장하고_지급하지_않는다() {
+        // given
+        BomiItem hidden = bomiItemRepository.save(BomiItem.builder()
+                .name("비공개 망토")
+                .slot(BomiSlot.BACK)
+                .isBasic(false)
+                .isDefault(false)
+                .isVisible(false)
+                .displayOrder(1)
+                .build());
+        saveMemberWithMaxStreak("달성", 30);
+
+        // when
+        SaveBomiUnlockConditionResponse response = bomiItemAdminService.saveUnlockCondition(
+                hidden.getId(),
+                new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 30)
+        );
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(response.grantedCount()).isZero();
+            softly.assertThat(bomiItemUnlockConditionRepository.findByItemId(hidden.getId())).isPresent();
+            softly.assertThat(bomiItemOwnershipRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
+    void 비공개_조건은_기준값을_0으로_저장한다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+
+        // when
+        bomiItemAdminService.saveUnlockCondition(cape.getId(), new SaveBomiUnlockConditionRequest(BomiUnlockType.SECRET, 5));
+
+        // then
+        assertThat(bomiItemUnlockConditionRepository.findByItemId(cape.getId()))
+                .get()
+                .extracting(BomiItemUnlockCondition::getThreshold)
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 비공개가_아닌_조건의_기준값이_0이면_예외가_발생한다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiItemAdminService.saveUnlockCondition(
+                            cape.getId(),
+                            new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 0)
+                    ))
+                    .isInstanceOf(CIllegalArgumentException.class);
+            softly.assertThat(bomiItemUnlockConditionRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
+    void 기본_아이템과_맨몸에는_해금_조건을_둘_수_없다() {
+        // given
+        BomiItem basic = saveItem("기본 모자", BomiSlot.HEAD, true, false);
+        BomiItem body = saveItem("맨몸", BomiSlot.BODY, false, false);
+        SaveBomiUnlockConditionRequest request = new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 1);
+
+        // when & then
+        assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> bomiItemAdminService.saveUnlockCondition(basic.getId(), request))
+                    .isInstanceOf(CIllegalArgumentException.class);
+            softly.assertThatThrownBy(() -> bomiItemAdminService.saveUnlockCondition(body.getId(), request))
+                    .isInstanceOf(CIllegalArgumentException.class);
+            softly.assertThatThrownBy(() -> bomiItemAdminService.saveUnlockCondition(999L, request))
+                    .isInstanceOf(CIllegalArgumentException.class);
+            softly.assertThat(bomiItemUnlockConditionRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
+    void 해금_조건을_지워도_이미_받은_회원의_보유와_해금_기록은_남는다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+        saveMemberWithMaxStreak("달성", 30);
+        bomiItemAdminService.saveUnlockCondition(
+                cape.getId(),
+                new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 30)
+        );
+
+        // when
+        bomiItemAdminService.deleteUnlockCondition(cape.getId());
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(bomiItemUnlockConditionRepository.findByItemId(cape.getId())).isEmpty();
+            softly.assertThat(bomiItemUnlockRepository.findAll()).hasSize(1);
+            softly.assertThat(bomiItemOwnershipRepository.findAll()).hasSize(1);
+        });
+    }
+
+    @Test
+    void 아이템을_삭제하면_해금_조건과_해금_기록도_지운다() {
+        // given
+        BomiItem cape = saveItem("망토", BomiSlot.BACK, false, false);
+        saveMemberWithMaxStreak("달성", 30);
+        bomiItemAdminService.saveUnlockCondition(
+                cape.getId(),
+                new SaveBomiUnlockConditionRequest(BomiUnlockType.STREAK_DAYS, 30)
+        );
+
+        // when
+        bomiItemAdminService.deleteItem(cape.getId());
+
+        // then
+        assertSoftly(softly -> {
+            softly.assertThat(bomiItemUnlockConditionRepository.findAll()).isEmpty();
+            softly.assertThat(bomiItemUnlockRepository.findAll()).isEmpty();
+        });
+    }
+
+    @Test
     void 꾸민_적_없는_회원에게_보여_주는_기본_아이템은_특별로_바꿀_수_없다() {
         // given
         BomiItem defaultTop = saveItem("기본 스웨터", BomiSlot.TOP, true, true);
@@ -1020,6 +1229,23 @@ class BomiItemAdminServiceTest {
                 .isVisible(true)
                 .displayOrder(1)
                 .build());
+    }
+
+    private void saveCondition(BomiItem item, BomiUnlockType type, int threshold) {
+        bomiItemUnlockConditionRepository.save(BomiItemUnlockCondition.builder()
+                .itemId(item.getId())
+                .type(type)
+                .threshold(threshold)
+                .build());
+    }
+
+    private Member saveMemberWithMaxStreak(String nickname, int maxDayCount) {
+        Member member = memberRepository.save(MemberFixture.createMember(nickname));
+        bomiContinueReadingRepository.save(BomiContinueReading.builder()
+                .memberId(member.getId())
+                .maxDayCount(maxDayCount)
+                .build());
+        return member;
     }
 
     private Bomi saveBomi(String nickname, BomiLook look) {

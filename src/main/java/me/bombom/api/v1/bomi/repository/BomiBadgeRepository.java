@@ -1,5 +1,6 @@
 package me.bombom.api.v1.bomi.repository;
 
+import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiBadge;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +9,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BomiBadgeRepository extends JpaRepository<BomiBadge, Long> {
+
+    @Query("""
+            SELECT b.memberId FROM BomiBadge b
+            WHERE b.badgeCategory = 'CHALLENGE'
+            GROUP BY b.memberId
+            HAVING COUNT(b) >= :threshold
+            """)
+    List<Long> findMemberIdsWithChallengeBadgeCountAtLeast(@Param("threshold") long threshold);
 
     /**
      * 회원마다 월간 랭킹 메달 수, 최고 연속읽기 배지, 올해 읽은 수를 붙여 고른 지표의 내림차순(가입일만 오래된 순)으로 준다.

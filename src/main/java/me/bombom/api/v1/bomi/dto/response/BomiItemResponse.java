@@ -7,7 +7,9 @@ import java.util.List;
 import me.bombom.api.v1.bomi.domain.BomiImageRole;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
+import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
 import me.bombom.api.v1.bomi.domain.BomiSlot;
+import me.bombom.api.v1.bomi.domain.BomiUnlockType;
 
 public record BomiItemResponse(
 
@@ -39,10 +41,18 @@ public record BomiItemResponse(
         List<Image> images,
 
         @Schema(description = "부여받은 회원 수. 기본 아이템은 0", requiredMode = RequiredMode.REQUIRED)
-        long ownerCount
+        long ownerCount,
+
+        @Schema(description = "해금 조건. 없으면 null", requiredMode = RequiredMode.NOT_REQUIRED)
+        UnlockCondition unlockCondition
 ) {
 
-    public static BomiItemResponse of(BomiItem item, List<BomiItemImage> standingImages, long ownerCount) {
+    public static BomiItemResponse of(
+            BomiItem item,
+            List<BomiItemImage> standingImages,
+            long ownerCount,
+            BomiItemUnlockCondition condition
+    ) {
         List<BomiItemImage> sortedImages = standingImages.stream()
                 .sorted(Comparator.comparingInt(BomiItemImage::getZIndex))
                 .toList();
@@ -63,8 +73,23 @@ public record BomiItemResponse(
                 item.getDisplayOrder(),
                 previewImageUrls,
                 images,
-                ownerCount
+                ownerCount,
+                condition == null ? null : UnlockCondition.from(condition)
         );
+    }
+
+    public record UnlockCondition(
+
+            @Schema(description = "해금 조건 종류", requiredMode = RequiredMode.REQUIRED)
+            BomiUnlockType type,
+
+            @Schema(description = "기준값(회 또는 일)", requiredMode = RequiredMode.REQUIRED)
+            int threshold
+    ) {
+
+        public static UnlockCondition from(BomiItemUnlockCondition condition) {
+            return new UnlockCondition(condition.getType(), condition.getThreshold());
+        }
     }
 
     public record Image(

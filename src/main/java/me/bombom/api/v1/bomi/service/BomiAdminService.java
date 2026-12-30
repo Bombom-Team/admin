@@ -6,9 +6,11 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import me.bombom.api.v1.bomi.domain.BomiItemUnlockCondition;
 import me.bombom.api.v1.bomi.domain.BomiItem;
 import me.bombom.api.v1.bomi.domain.BomiItemImage;
 import me.bombom.api.v1.bomi.domain.BomiItemOwnership;
@@ -22,6 +24,7 @@ import me.bombom.api.v1.bomi.dto.response.GrantBomiItemResponse;
 import me.bombom.api.v1.bomi.repository.BomiBadgeRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemImageRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnerCount;
+import me.bombom.api.v1.bomi.repository.BomiItemUnlockConditionRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemOwnershipRepository;
 import me.bombom.api.v1.bomi.repository.BomiItemRepository;
 import me.bombom.api.v1.common.exception.CIllegalArgumentException;
@@ -54,6 +57,7 @@ public class BomiAdminService {
     private final BomiItemOwnershipRepository bomiItemOwnershipRepository;
     private final BomiRedresser bomiRedresser;
     private final BomiBadgeRepository bomiBadgeRepository;
+    private final BomiItemUnlockConditionRepository bomiItemUnlockConditionRepository;
     private final MemberRepository memberRepository;
     private final Clock clock;
 
@@ -72,11 +76,15 @@ public class BomiAdminService {
         Map<Long, Long> ownerCounts = bomiItemOwnershipRepository.countOwnersByItem()
                 .stream()
                 .collect(Collectors.toMap(BomiItemOwnerCount::getItemId, BomiItemOwnerCount::getOwnerCount));
+        Map<Long, BomiItemUnlockCondition> conditions = bomiItemUnlockConditionRepository.findAll()
+                .stream()
+                .collect(Collectors.toMap(BomiItemUnlockCondition::getItemId, Function.identity()));
         return items.stream()
                 .map(item -> BomiItemResponse.of(
                         item,
                         standingImages.getOrDefault(item.getId(), List.of()),
-                        ownerCounts.getOrDefault(item.getId(), 0L)
+                        ownerCounts.getOrDefault(item.getId(), 0L),
+                        conditions.get(item.getId())
                 ))
                 .toList();
     }
